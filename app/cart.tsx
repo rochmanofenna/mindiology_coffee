@@ -180,8 +180,14 @@ export default function CartScreen() {
   // Filter the mode toggle to what ESB actually supports for this branch.
   // KCG, for example, only returns ['takeAway'] — showing Dine In there
   // would let the user build a cart just to hit an error at checkout.
+  // Delivery needs Google Places for address search. Without a key the
+  // autocomplete silently returns nothing and the user can't check out, so
+  // hide the mode entirely rather than show a dead end.
   const supportedModes = useMemo(
-    () => ORDER_MODES.filter(m => !!branchData?.orderModes?.find(om => om.type === m.key)),
+    () => ORDER_MODES.filter(m =>
+      !!branchData?.orderModes?.find(om => om.type === m.key)
+      && (m.key !== 'delivery' || !!CONFIG.GOOGLE_PLACES_API_KEY),
+    ),
     [branchData?.orderModes],
   );
   // If the current mode isn't supported at the newly-loaded branch (e.g. user
