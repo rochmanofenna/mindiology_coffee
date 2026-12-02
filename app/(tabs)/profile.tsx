@@ -19,7 +19,6 @@ const SETTINGS: SettingItem[] = [
   { label: 'Reservasi Saya', icon: 'calendar-outline', route: '/reservation' },
   { label: 'Metode Pembayaran', icon: 'card-outline', route: '/payment-methods' },
   { label: 'Lokasi Tersimpan', icon: 'location-outline', route: '/saved-locations' },
-  { label: 'Karir', icon: 'briefcase-outline', route: '/careers' },
   { label: 'Bantuan', icon: 'help-circle-outline', action: 'mailto' },
 ];
 
