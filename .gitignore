@@ -19,3 +19,10 @@ web-build/
 .DS_Store
 *.tsbuildinfo
 assets/.backup/
+
+# Local-only: vendor docs, screenshots, internal audits, Claude local settings
+/Get Branch List.pdf
+/screenshots_flow/
+/docs/MIDDLEWARE_AND_INTEGRATION_AUDIT.md
+/docs/SDK_EXTRACTION_AUDIT.md
+.claude/settings.local.json
