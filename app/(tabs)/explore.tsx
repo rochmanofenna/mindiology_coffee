@@ -220,7 +220,7 @@ export default function ExploreScreen() {
           <TextInput
             value={search}
             onChangeText={setSearch}
-            placeholder="Cari menu, promo, lokasi..."
+            placeholder="Cari menu atau lokasi..."
             placeholderTextColor={Colors.textSoft}
             style={styles.searchInput}
           />
@@ -236,6 +236,7 @@ export default function ExploreScreen() {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        style={styles.filterScroll}
         contentContainerStyle={styles.filterRow}
       >
         {FILTERS.map(f => (
@@ -399,10 +400,14 @@ const styles = StyleSheet.create({
   },
 
   // Filter chips
+  filterScroll: {
+    flexGrow: 0,
+    marginBottom: 20, // margin on the ScrollView itself — on contentContainerStyle it didn't separate the chips from the heading
+  },
   filterRow: {
     gap: 8,
     paddingHorizontal: Spacing.xxl,
-    marginBottom: 20,
+    alignItems: 'center',
   },
   filterChip: {
     height: 36,

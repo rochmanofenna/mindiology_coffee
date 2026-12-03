@@ -26,7 +26,10 @@ export default function MenuScreen() {
   const effectiveGroup = activeGroup || (tabGroups.length > 0 ? tabGroups[0].key : null);
   const group = tabGroups.find(g => g.key === effectiveGroup);
   const categories = group ? group.categories.map(k => ({ ...menu[k], key: k })).filter(c => c.items) : [];
-  const currentCat = activeSub ? categories.find(c => c.key === activeSub) : null;
+  // A group with a single category (e.g. Promotion) opens its items directly — no one-row list to tap through.
+  const autoSub = categories.length === 1 ? categories[0].key : null;
+  const shownSub = activeSub ?? autoSub;
+  const currentCat = shownSub ? categories.find(c => c.key === shownSub) : null;
 
   const searchResults = useMemo(() => {
     if (!search.trim()) return null;
@@ -111,7 +114,7 @@ export default function MenuScreen() {
             ))}
           </ScrollView>
 
-          {!activeSub ? (
+          {!shownSub ? (
             <View style={styles.catList}>
               {categories.map((cat, i) => (
                 <TouchableOpacity
@@ -137,8 +140,8 @@ export default function MenuScreen() {
             </View>
           ) : (
             <View style={styles.catList}>
-              <TouchableOpacity style={styles.catBackBtn} onPress={() => setActiveSub(null)}>
-                <Ionicons name="chevron-back" size={18} color={Colors.green} />
+              <TouchableOpacity style={styles.catBackBtn} onPress={() => setActiveSub(null)} disabled={!!autoSub && !activeSub}>
+                {!(autoSub && !activeSub) && <Ionicons name="chevron-back" size={18} color={Colors.green} />}
                 <Text style={styles.catBackText}>{titleCase(currentCat?.label || '')}</Text>
                 <Text style={styles.catBackCount}>{currentCat?.items.length} item</Text>
               </TouchableOpacity>
