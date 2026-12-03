@@ -9,6 +9,8 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import * as WebBrowser from 'expo-web-browser';
+import { PRIVACY_POLICY_URL } from '@/constants/config';
 import { Ionicons } from '@expo/vector-icons';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Haptics from 'expo-haptics';
@@ -98,6 +100,13 @@ export default function WelcomeScreen() {
           <Text style={styles.guestText}>Continue as Guest</Text>
         </TouchableOpacity>
 
+        <TouchableOpacity
+          onPress={() => WebBrowser.openBrowserAsync(PRIVACY_POLICY_URL).catch(() => {})}
+          hitSlop={10}
+          accessibilityRole="link"
+        >
+          <Text style={styles.privacyLink}>Kebijakan Privasi</Text>
+        </TouchableOpacity>
         <Text style={styles.versionText}>Mindiology v{Constants.expoConfig?.version ?? '1.0.0'}</Text>
       </View>
     </View>
@@ -193,11 +202,19 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#FFFFFF',
   },
+  privacyLink: {
+    fontFamily: Font.medium,
+    fontSize: 13,
+    color: '#B9D9D3',
+    textDecorationLine: 'underline',
+    textAlign: 'center',
+    marginTop: 18,
+  },
   versionText: {
     fontFamily: Font.regular,
     fontSize: 12,
     color: '#7FA9A2',
-    marginTop: 18,
+    marginTop: 8,
     textAlign: 'center',
   },
 });

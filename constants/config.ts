@@ -18,6 +18,10 @@ const ENV_CONFIG = {
   },
 };
 
+// Public legal pages served by the Railway middleware (also set in App Store Connect)
+export const PRIVACY_POLICY_URL = 'https://mindiologycoffee-production.up.railway.app/privacy';
+export const SUPPORT_URL = 'https://mindiologycoffee-production.up.railway.app/support';
+
 export const CONFIG = {
   // Current environment
   ENV,

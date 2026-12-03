@@ -3,6 +3,8 @@ import { useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Linking, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
+import * as WebBrowser from 'expo-web-browser';
+import { PRIVACY_POLICY_URL } from '@/constants/config';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Font, Spacing } from '@/constants/theme';
@@ -12,7 +14,7 @@ import { useOrder } from '@/context/OrderContext';
 import { STORES } from '@/constants/stores';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-type SettingItem = { label: string; icon: keyof typeof Ionicons.glyphMap; route?: string; action?: 'mailto'; key?: string };
+type SettingItem = { label: string; icon: keyof typeof Ionicons.glyphMap; route?: string; action?: 'mailto' | 'privacy'; key?: string };
 
 const SETTINGS: SettingItem[] = [
   { label: 'Barcode Member', icon: 'barcode-outline', route: '/barcode', key: 'barcode' },
@@ -21,6 +23,7 @@ const SETTINGS: SettingItem[] = [
   { label: 'Metode Pembayaran', icon: 'card-outline', route: '/payment-methods' },
   { label: 'Lokasi Tersimpan', icon: 'location-outline', route: '/saved-locations' },
   { label: 'Bantuan', icon: 'help-circle-outline', action: 'mailto' },
+  { label: 'Kebijakan Privasi', icon: 'shield-checkmark-outline', action: 'privacy' },
 ];
 
 type TierKey = 'Perunggu' | 'Perak' | 'Emas';
@@ -63,6 +66,11 @@ export default function ProfileScreen() {
       ]);
       return;
     }
+    if (item.action === 'privacy') {
+      // Guideline 5.1.1(i): privacy policy reachable inside the app (in-app browser)
+      WebBrowser.openBrowserAsync(PRIVACY_POLICY_URL).catch(() => Linking.openURL(PRIVACY_POLICY_URL).catch(() => {}));
+      return;
+    }
     if (item.action === 'mailto') {
       Linking.openURL('mailto:hello@kamarasan.app?subject=Bantuan%20Mindiology').catch(() => {
         Alert.alert('Bantuan', 'Hubungi kami di hello@kamarasan.app');
@@ -82,7 +90,7 @@ export default function ProfileScreen() {
   const handleDeleteAccount = () => {
     Alert.alert(
       'Hapus Akun',
-      'Apakah kamu yakin ingin menghapus akun? Semua data pesanan dan poin rewards akan dihapus secara permanen. Tindakan ini tidak dapat dibatalkan.\n\nUntuk penghapusan data lengkap dari server, hubungi hello@kamarasan.app',
+      'Akun kamu dan semua data yang tersimpan di perangkat ini akan dihapus, dan kamu akan keluar. Tindakan ini tidak dapat dibatalkan.\n\nUntuk menghapus riwayat pesanan yang tercatat di kasir kami, kirim email ke hello@kamarasan.app.',
       [
         { text: 'Batal', style: 'cancel' },
         {
