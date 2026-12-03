@@ -24,5 +24,5 @@ export function SectionHeader({ title, onSeeAll, seeAllText = 'Lihat semua' }: P
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
   title: { fontFamily: Font.displayBold, fontSize: 22, color: Colors.text },
-  link: { fontFamily: Font.semibold, fontSize: 14, color: '#E0A23A' },
+  link: { fontFamily: Font.semibold, fontSize: 14, color: Colors.green },
 });

@@ -124,7 +124,7 @@ export default function ProfileScreen() {
 
         <View style={styles.statRow}>
           <View style={styles.stat}>
-            <Text style={[styles.statNum, { color: Colors.gold }]}>{points}</Text>
+            <Text style={styles.statNum}>{points}</Text>
             <Text style={styles.statLabel}>POIN</Text>
           </View>
           <View style={styles.statDivider} />
@@ -209,7 +209,7 @@ const styles = StyleSheet.create({
 
   // Avatar
   avatarSection: { alignItems: 'center', paddingBottom: 20 },
-  avatarShadow: { shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.12, shadowRadius: 12, elevation: 4, marginBottom: 12 },
+  avatarShadow: { borderRadius: 38, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.12, shadowRadius: 12, elevation: 4, marginBottom: 12 },
   avatarRing: { width: 76, height: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'center' },
   avatarInnerRing: { width: 68, height: 68, borderRadius: 34, backgroundColor: Colors.white, alignItems: 'center', justifyContent: 'center' },
   avatar: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
@@ -218,7 +218,7 @@ const styles = StyleSheet.create({
   memberSince: { fontFamily: Font.regular, fontSize: 12, color: Colors.textSoft, marginBottom: 16 },
 
   // Stats
-  statRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.white, borderRadius: 16, padding: 18, marginHorizontal: Spacing.xxl, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
+  statRow: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.white, borderRadius: 16, padding: 18, marginHorizontal: Spacing.xxl, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
   stat: { flex: 1, alignItems: 'center' },
   statNum: { fontFamily: Font.extrabold, fontSize: 28, color: Colors.green },
   statLabel: { fontFamily: Font.semibold, fontSize: 9, color: Colors.textSoft, marginTop: 4, letterSpacing: 1 },

@@ -1603,7 +1603,7 @@ const confirmStyles = StyleSheet.create({
   points: {
     fontFamily: Font.bold,
     fontSize: 14,
-    color: Colors.gold,
+    color: Colors.green,
     marginBottom: 28,
   },
   queueBadge: {

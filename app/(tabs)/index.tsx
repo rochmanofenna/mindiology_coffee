@@ -269,16 +269,20 @@ export default function HomeScreen() {
 
         {/* ── More ── */}
         <View style={styles.moreRow}>
-          <PressableCard style={styles.moreCard} onPress={() => router.push('/reservation' as any)} haptic>
+          <View style={{ flex: 1 }}>
+            <PressableCard style={styles.moreCard} onPress={() => router.push('/reservation' as any)} haptic>
             <Ionicons name="calendar-outline" size={22} color={Colors.green} />
             <Text style={styles.moreTitle}>Reservasi</Text>
             <Text style={styles.moreSub}>Pesan meja</Text>
-          </PressableCard>
-          <PressableCard style={styles.moreCard} onPress={() => router.push('/barcode' as any)} haptic>
+            </PressableCard>
+          </View>
+          <View style={{ flex: 1 }}>
+            <PressableCard style={styles.moreCard} onPress={() => router.push('/barcode' as any)} haptic>
             <Ionicons name="star-outline" size={22} color={Colors.green} />
             <Text style={styles.moreTitle}>Member</Text>
             <Text style={styles.moreSub}>Poin & barcode</Text>
-          </PressableCard>
+            </PressableCard>
+          </View>
         </View>
       </Animated.View>
 
@@ -410,7 +414,7 @@ const styles = StyleSheet.create({
   // More row
   moreRow: { flexDirection: 'row', gap: 12, paddingHorizontal: 20, marginTop: 24 },
   moreCard: {
-    flex: 1, padding: 16, borderRadius: 16, backgroundColor: '#FFFFFF',
+    padding: 16, borderRadius: 16, backgroundColor: '#FFFFFF',
     borderWidth: 1, borderColor: Colors.border, gap: 4,
   },
   moreTitle: { fontFamily: Font.semibold, fontSize: 15, color: Colors.text, marginTop: 8 },

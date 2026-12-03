@@ -204,10 +204,8 @@ export default function ItemDetailScreen() {
               )}
             </View>
 
-            {/* Description */}
-            <Text style={styles.itemDesc}>
-              {item.desc || 'Hidangan lezat dari dapur kami'}
-            </Text>
+            {/* Description — only when ESB has one (no generic filler text) */}
+            {item.desc ? <Text style={styles.itemDesc}>{item.desc}</Text> : null}
 
             {/* Price */}
             <Text style={styles.price}>{fmtPrice(item.price)}</Text>

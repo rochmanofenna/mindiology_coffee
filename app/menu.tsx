@@ -105,7 +105,7 @@ export default function MenuScreen() {
                 onPress={() => { setActiveGroup(g.key); setActiveSub(null); }}
               >
                 <Text style={[styles.tabChipText, effectiveGroup === g.key && styles.tabChipTextActive]}>
-                  {g.icon} {titleCase(g.label)}
+                  {titleCase(g.label)}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -124,7 +124,7 @@ export default function MenuScreen() {
                     <Image source={{ uri: cat.firstImageUrl }} style={styles.catThumb} />
                   ) : (
                     <View style={styles.catIcon}>
-                      <Text style={{ fontSize: 26 }}>{cat.emoji}</Text>
+                      <Ionicons name="restaurant-outline" size={24} color={Colors.green} />
                     </View>
                   )}
                   <View style={styles.catInfo}>

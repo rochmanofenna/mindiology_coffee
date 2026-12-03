@@ -111,7 +111,7 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: Spacing.xxl, paddingTop: Spacing.md, paddingBottom: 40 },
   sectionHint: {
     fontFamily: Font.semibold, fontSize: 11, letterSpacing: 1,
-    color: Colors.gold, textTransform: 'uppercase',
+    color: Colors.green, textTransform: 'uppercase',
     marginBottom: Spacing.md,
   },
 

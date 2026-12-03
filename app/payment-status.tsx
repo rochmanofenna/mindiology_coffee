@@ -591,7 +591,7 @@ const s = StyleSheet.create({
   countdown: {
     fontFamily: Font.semibold,
     fontSize: 20,
-    color: Colors.gold,
+    color: Colors.green,
     marginTop: 12,
   },
   countdownUrgent: {
@@ -622,7 +622,7 @@ const s = StyleSheet.create({
   queueNum: {
     fontFamily: Font.displayBlack,
     fontSize: 72,
-    color: Colors.gold,
+    color: Colors.greenDeep,
     lineHeight: 80,
   },
   branchName: {

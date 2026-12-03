@@ -164,7 +164,13 @@ export default function ExploreScreen() {
           onPress={() => router.push('/menu' as any)}
           activeOpacity={0.85}
         >
-          <Text style={styles.categoryIcon}>{tg.icon}</Text>
+          {(() => {
+            // Real photo from the group's first category instead of a generic emoji
+            const thumb = tg.categories.map(k => menu[k]?.firstImageUrl).find(Boolean);
+            return thumb
+              ? <Image source={{ uri: thumb }} style={styles.categoryThumb} />
+              : <Ionicons name="restaurant-outline" size={16} color={Colors.green} />;
+          })()}
           <Text style={styles.categoryLabel}>{titleCase(tg.label)}</Text>
         </TouchableOpacity>
       ))}
@@ -695,6 +701,11 @@ const styles = StyleSheet.create({
   },
   categoryIcon: {
     fontSize: 16,
+  },
+  categoryThumb: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
   },
   categoryLabel: {
     fontFamily: Font.semibold,
