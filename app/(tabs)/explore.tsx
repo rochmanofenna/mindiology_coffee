@@ -383,7 +383,7 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#E8E0D8',
+    borderColor: '#E6E1D6',
   },
   searchInput: {
     flex: 1,
@@ -404,7 +404,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     backgroundColor: Colors.white,
     borderWidth: 1,
-    borderColor: '#E0D5C7',
+    borderColor: '#DDD6C8',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -443,7 +443,7 @@ const styles = StyleSheet.create({
     padding: 10,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: '#F0E6D2',
+    borderColor: '#EFEAE0',
     ...Shadow.sm,
   },
   searchImageWrap: {
@@ -497,7 +497,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#F0E6D2',
+    borderColor: '#EFEAE0',
     ...Shadow.card,
   },
   // aspect-ratio-driven image container with cream fallback
@@ -621,7 +621,7 @@ const styles = StyleSheet.create({
     borderLeftWidth: 3,
     borderLeftColor: Colors.goldAccent,
     borderWidth: 1,
-    borderColor: '#F0E6D2',
+    borderColor: '#EFEAE0',
     ...Shadow.sm,
   },
   storeThumbWrap: {
@@ -686,7 +686,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderWidth: 1,
-    borderColor: '#E8E0D8',
+    borderColor: '#E6E1D6',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,

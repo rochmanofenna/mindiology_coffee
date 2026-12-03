@@ -1,34 +1,33 @@
-// app/(tabs)/index.tsx — Home Screen (ISMAYA-inspired redesign — polished)
-import { useRef, useEffect, useState, useCallback } from 'react';
+// app/(tabs)/index.tsx — Home Screen ("Lotus" design: teal from the app icon, warm paper, one saffron accent)
+// Order of importance, top to bottom: where you're ordering from → your live order → what to order.
+import { useRef, useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, Image,
-  Animated, Dimensions, Linking, ImageBackground, RefreshControl,
-  Modal, TextInput,
+  Animated, RefreshControl, Modal, TextInput,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { Colors, Font, Spacing, Radius, Shadow, fmtPrice } from '@/constants/theme';
+import { Colors, Font, fmtPrice } from '@/constants/theme';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { useBranch } from '@/context/BranchContext';
-import { useOrder } from '@/context/OrderContext';
+import { useOrder, OrderStatus } from '@/context/OrderContext';
 import { STORES } from '@/constants/stores';
 import { PressableCard } from '@/components/PressableCard';
-import { SectionHeader } from '@/components/SectionHeader';
 import { BranchBottomSheet } from '@/components/BranchBottomSheet';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { titleCase } from '@/utils/formatting';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const { width: SCREEN_W } = Dimensions.get('window');
-const BANNER_W = SCREEN_W - 48;
-const BANNER_H = 150;
-const SECTION_COUNT = 8;
+const LIVE_STATUS: Partial<Record<OrderStatus, { label: string; step: number }>> = {
+  waiting_payment: { label: 'Menunggu pembayaran', step: 0 },
+  received: { label: 'Pesanan diterima', step: 1 },
+  processing: { label: 'Sedang disiapkan', step: 2 },
+  ready: { label: 'Siap diambil', step: 3 },
+};
 
 function RecCard({ item, onTap, onAdd }: { item: any; onTap: () => void; onAdd: () => void }) {
-  const hasImage = !!item.imageUrl;
   const addScale = useRef(new Animated.Value(1)).current;
 
   const handleAdd = () => {
@@ -43,16 +42,11 @@ function RecCard({ item, onTap, onAdd }: { item: any; onTap: () => void; onAdd: 
   return (
     <PressableCard style={styles.recCard} onPress={onTap} haptic>
       <View style={styles.recImageWrap}>
-        {hasImage ? (
+        {item.imageUrl ? (
           <Image source={{ uri: item.imageUrl }} style={styles.recImage} />
         ) : (
           <View style={styles.recPlaceholder}>
-            <Ionicons name="cafe-outline" size={32} color={Colors.green} />
-          </View>
-        )}
-        {item.rec && (
-          <View style={styles.recChefBadge}>
-            <Text style={styles.recChefText}>CHEF PICK</Text>
+            <Ionicons name="cafe-outline" size={30} color={Colors.textSoft} />
           </View>
         )}
       </View>
@@ -61,7 +55,12 @@ function RecCard({ item, onTap, onAdd }: { item: any; onTap: () => void; onAdd: 
         <View style={styles.recBottom}>
           <Text style={styles.recPrice}>{fmtPrice(item.price)}</Text>
           <Animated.View style={{ transform: [{ scale: addScale }] }}>
-            <TouchableOpacity style={styles.recAddBtn} onPress={handleAdd} activeOpacity={0.85}>
+            <TouchableOpacity
+              style={styles.recAddBtn}
+              onPress={handleAdd}
+              activeOpacity={0.85}
+              accessibilityLabel={`Tambah ${titleCase(item.name)}`}
+            >
               <Ionicons name="add" size={18} color="#fff" />
             </TouchableOpacity>
           </Animated.View>
@@ -77,19 +76,27 @@ export default function HomeScreen() {
   const { user, updateName } = useAuth();
   const { activeOrders } = useOrder();
   const { addToCart } = useCart();
-  const { loading, error, allItems, branch, menu, reload, setBranchCode, currentBranchCode } = useBranch();
+  const { loading, error, allItems, branch, menu, tabGroups, reload, setBranchCode, currentBranchCode } = useBranch();
 
-  const points = user?.points || 0;
-
-  // Rec items with fallback
+  // Chef picks, falling back to items that have photos
   const rawRecs = allItems.filter(i => i.rec);
   const recs = rawRecs.length > 0 ? rawRecs.slice(0, 8) : allItems.filter(i => i.imageUrl).slice(0, 8);
 
-  // Store thumbnails — distinct image per branch
-  const storeImages = allItems.filter(i => i.imageUrl);
+  // Category chips: the branch's real ESB categories, in menu order
+  const categories = useMemo(() => {
+    const keys = tabGroups.flatMap(g => g.categories);
+    return keys
+      .map(k => ({ key: k, label: menu[k]?.label, count: menu[k]?.items?.length ?? 0 }))
+      .filter(c => c.label && c.count > 0)
+      .slice(0, 10);
+  }, [tabGroups, menu]);
 
-  const tier = points >= 500 ? 'Emas' : points >= 200 ? 'Perak' : 'Perunggu';
-  const tierEmoji = tier === 'Emas' ? '🥇' : tier === 'Perak' ? '🥈' : '🥉';
+  // Most recent order that is still in progress
+  const liveOrder = activeOrders.find(o => LIVE_STATUS[o.status]);
+  const live = liveOrder ? LIVE_STATUS[liveOrder.status] : undefined;
+
+  const store = STORES.find(s => s.branchCode === currentBranchCode);
+  const branchDisplayName = store?.shortName || branch?.branchName || 'Mindiology';
 
   // Branch bottom sheet
   const [showBranchSheet, setShowBranchSheet] = useState(false);
@@ -117,90 +124,18 @@ export default function HomeScreen() {
     setRefreshing(false);
   }, [reload]);
 
-  // ---------- Staggered entry animations (P7) ----------
-  const sectionOpacities = useRef(
-    Array.from({ length: SECTION_COUNT }, () => new Animated.Value(0))
-  ).current;
-  const sectionTranslateYs = useRef(
-    Array.from({ length: SECTION_COUNT }, () => new Animated.Value(20))
-  ).current;
-
+  // Gentle fade-in once data is ready
+  const fade = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (!loading) {
-      Animated.stagger(
-        100,
-        sectionOpacities.map((_, i) =>
-          Animated.parallel([
-            Animated.timing(sectionOpacities[i], { toValue: 1, duration: 400, useNativeDriver: true }),
-            Animated.timing(sectionTranslateYs[i], { toValue: 0, duration: 400, useNativeDriver: true }),
-          ])
-        )
-      ).start();
-    }
+    if (!loading) Animated.timing(fade, { toValue: 1, duration: 350, useNativeDriver: true }).start();
   }, [loading]);
 
-  // ---------- Secondary action stagger (P13) ----------
-  const secOpacities = useRef(
-    Array.from({ length: 3 }, () => new Animated.Value(0))
-  ).current;
-  const secTranslateYs = useRef(
-    Array.from({ length: 3 }, () => new Animated.Value(15))
-  ).current;
+  const tap = (fn: () => void) => () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    fn();
+  };
 
-  useEffect(() => {
-    if (!loading) {
-      Animated.stagger(
-        80,
-        secOpacities.map((_, i) =>
-          Animated.parallel([
-            Animated.timing(secOpacities[i], { toValue: 1, duration: 350, useNativeDriver: true }),
-            Animated.timing(secTranslateYs[i], { toValue: 0, duration: 350, useNativeDriver: true }),
-          ])
-        )
-      ).start();
-    }
-  }, [loading]);
-
-  // ---------- Badge pulse animation (P13) ----------
-  const badgeScale = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    const anim = Animated.loop(
-      Animated.sequence([
-        Animated.timing(badgeScale, { toValue: 1.2, duration: 1500, useNativeDriver: true }),
-        Animated.timing(badgeScale, { toValue: 1.0, duration: 1500, useNativeDriver: true }),
-      ])
-    );
-    anim.start();
-    return () => anim.stop();
-  }, []);
-
-  // ---------- Skeleton pulse ----------
-  const pulseAnim = useRef(new Animated.Value(0.3)).current;
-  useEffect(() => {
-    if (!loading) return;
-    const anim = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, { toValue: 0.7, duration: 800, useNativeDriver: true }),
-        Animated.timing(pulseAnim, { toValue: 0.3, duration: 800, useNativeDriver: true }),
-      ])
-    );
-    anim.start();
-    return () => anim.stop();
-  }, [loading]);
-
-  // Helper to wrap section in staggered Animated.View
-  const animSection = (index: number, children: React.ReactNode) => (
-    <Animated.View
-      style={{
-        opacity: sectionOpacities[index],
-        transform: [{ translateY: sectionTranslateYs[index] }],
-      }}
-    >
-      {children}
-    </Animated.View>
-  );
-
-  // ---------- Error State (P10) ----------
+  // ---------- Error state ----------
   if (error && allItems.length === 0) {
     return (
       <ScrollView
@@ -224,139 +159,100 @@ export default function HomeScreen() {
     );
   }
 
-  const branchDisplayName = STORES.find(s => s.branchCode === currentBranchCode)?.shortName || branch?.branchName || 'Mindiology';
-
-  const SECONDARY_ACTIONS = [
-    { icon: 'receipt-outline' as const, label: 'Riwayat', badge: activeOrders.length, onPress: () => router.push('/(tabs)/order' as any) },
-  ];
-
   return (
     <ScrollView
       style={styles.container}
+      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: 120 }}
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={Colors.green} colors={[Colors.green]} />
       }
     >
-      {/* ====== Section 0: Header ====== */}
-      {animSection(0,
-        <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-          <View style={styles.headerLeft}>
-            <Text style={styles.brandTitle}>Mindiology</Text>
-            <TouchableOpacity style={styles.branchRow} onPress={() => setShowBranchSheet(true)}>
-              <Ionicons name="location" size={12} color={Colors.green} />
-              <Text style={styles.branchName}>{branchDisplayName}</Text>
-              <Ionicons name="chevron-down" size={12} color={Colors.textSoft} />
-            </TouchableOpacity>
-          </View>
-          <View style={styles.headerRight}>
-            <TouchableOpacity style={styles.headerIcon} onPress={() => router.push('/barcode' as any)}>
-              <Ionicons name="barcode-outline" size={22} color={Colors.text} />
-            </TouchableOpacity>
-          </View>
+      {/* ── Header ── */}
+      <View style={styles.header}>
+        <View style={styles.headerLeft}>
+          <Image source={require('../../assets/icon.png')} style={styles.headerIcon} />
+          <Text style={styles.brandTitle}>Mindiology</Text>
         </View>
-      )}
-
-      {/* ====== Section 2: User Greeting Row ====== */}
-      {animSection(2,
-        <View style={styles.greetingRow}>
-          <Text style={styles.greetingText}>Hi, <Text style={styles.greetingName}>{user?.name || 'Tamu'}</Text></Text>
-          <View style={styles.tierPill}>
-            <Text style={{ fontSize: 12 }}>{tierEmoji}</Text>
-            <Text style={styles.tierPillText}>{tier}</Text>
-          </View>
-          <View style={styles.pointsPill}>
-            <Ionicons name="star" size={12} color={Colors.gold} />
-            <Text style={styles.pointsText}>{points} pts</Text>
-          </View>
-        </View>
-      )}
-
-      {/* ====== Section 3: 2x2 Quick Action Grid ====== */}
-      {animSection(3,
-        <View style={styles.gridWrap}>
-          {[
-            { icon: 'restaurant-outline' as const, label: 'Pesan\nSekarang', onPress: () => router.push('/menu' as any), primary: true },
-            { icon: 'calendar-outline' as const, label: 'Reservasi', onPress: () => router.push('/reservation' as any), primary: false },
-            { icon: 'star-outline' as const, label: 'Rewards', onPress: () => router.push('/barcode' as any), primary: false },
-            { icon: 'navigate-outline' as const, label: 'Lokasi\nKami', onPress: () => router.push('/(tabs)/profile' as any), primary: false },
-          ].map((action, i) => (
-            <PressableCard
-              key={i}
-              style={action.primary ? [styles.gridCard, styles.gridCardPrimary] : [styles.gridCard, styles.gridCardSecondary]}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                action.onPress();
-              }}
-              haptic
-            >
-              {action.primary ? (
-                <LinearGradient
-                  colors={[Colors.green, Colors.greenDeep]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.gridCardAccentGradient}
-                >
-                  <View style={styles.gridIconAccent}>
-                    <Ionicons name={action.icon} size={24} color="#fff" />
-                  </View>
-                  <Text style={[styles.gridLabel, { color: '#fff' }]}>{action.label}</Text>
-                </LinearGradient>
-              ) : (
-                <>
-                  <View style={styles.gridIconWrap}>
-                    <Ionicons name={action.icon} size={24} color={Colors.green} />
-                  </View>
-                  <Text style={styles.gridLabel}>{action.label}</Text>
-                </>
-              )}
-            </PressableCard>
-          ))}
-        </View>
-      )}
-
-      {/* ====== Section 4: Secondary Action Row (pill chips) ====== */}
-      {animSection(4,
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipsRow}
+        <TouchableOpacity
+          style={styles.roundBtn}
+          onPress={tap(() => router.push('/barcode' as any))}
+          accessibilityLabel="Barcode member"
         >
-          {SECONDARY_ACTIONS.map((item, i) => (
-            <Animated.View
-              key={i}
-              style={{
-                opacity: secOpacities[i],
-                transform: [{ translateY: secTranslateYs[i] }],
-              }}
-            >
-              <TouchableOpacity
-                style={styles.chip}
-                activeOpacity={0.85}
-                onPress={() => {
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                  item.onPress();
-                }}
-              >
-                <Ionicons name={item.icon} size={16} color={Colors.greenDeep} style={styles.chipIcon} />
-                <Text style={styles.chipLabel}>{item.label}</Text>
-                {item.badge > 0 && (
-                  <Animated.View style={[styles.chipBadge, { transform: [{ scale: badgeScale }] }]}>
-                    <Text style={styles.chipBadgeText}>{item.badge}</Text>
-                  </Animated.View>
-                )}
-              </TouchableOpacity>
-            </Animated.View>
-          ))}
-        </ScrollView>
+          <Ionicons name="barcode-outline" size={20} color={Colors.green} />
+        </TouchableOpacity>
+      </View>
+
+      {/* ── Where you're ordering from ── */}
+      <View style={styles.branchCard}>
+        <TouchableOpacity style={styles.branchRow} onPress={tap(() => setShowBranchSheet(true))} activeOpacity={0.7}>
+          <View style={styles.branchPin}>
+            <Ionicons name="location-outline" size={18} color={Colors.green} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.branchLabel}>Ambil di</Text>
+            <Text style={styles.branchName}>{branchDisplayName}</Text>
+            {store?.hours ? <Text style={styles.branchHours}>{store.hours} WIB</Text> : null}
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={Colors.textSoft} />
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.orderBtn} onPress={tap(() => router.push('/menu' as any))} activeOpacity={0.85}>
+          <Text style={styles.orderBtnText}>Pesan Sekarang</Text>
+          <Ionicons name="arrow-forward" size={18} color="#fff" />
+        </TouchableOpacity>
+      </View>
+
+      {/* ── Live order (only when there is one) ── */}
+      {liveOrder && live && (
+        <TouchableOpacity
+          style={styles.liveCard}
+          activeOpacity={0.9}
+          onPress={tap(() => router.push('/(tabs)/order' as any))}
+        >
+          <View style={styles.liveTop}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.liveEyebrow}>
+                Pesanan aktif{liveOrder.queueNum ? ` · ${liveOrder.queueNum}` : ''}
+              </Text>
+              <Text style={styles.liveTitle}>{live.label}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#9CCFC6" />
+          </View>
+          <View style={styles.liveBar}>
+            {[1, 2, 3].map(n => (
+              <View key={n} style={[styles.liveSeg, n <= live.step && styles.liveSegOn]} />
+            ))}
+          </View>
+        </TouchableOpacity>
       )}
 
-      {/* ====== Section 5: Rekomendasi Chef ====== */}
-      {animSection(5,
+      <Animated.View style={{ opacity: fade }}>
+        {/* ── Categories ── */}
+        {categories.length > 0 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
+            {categories.map(c => (
+              <TouchableOpacity
+                key={c.key}
+                style={styles.chip}
+                activeOpacity={0.8}
+                onPress={tap(() => router.push({ pathname: '/menu', params: { cat: c.key } } as any))}
+              >
+                <Text style={styles.chipLabel}>{titleCase(c.label)}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        )}
+
+        {/* ── Chef picks ── */}
         <View style={styles.section}>
-          <SectionHeader title="Rekomendasi Chef" onSeeAll={() => router.push('/menu' as any)} />
+          <View style={styles.sectionHead}>
+            <Text style={styles.sectionTitle}>Rekomendasi Chef</Text>
+            <TouchableOpacity onPress={tap(() => router.push('/menu' as any))} hitSlop={10}>
+              <Text style={styles.sectionLink}>Lihat menu</Text>
+            </TouchableOpacity>
+          </View>
           {loading ? (
-            <SkeletonLoader variant="card" count={3} gap={12} style={{ paddingRight: 24 }} />
+            <SkeletonLoader variant="card" count={3} gap={12} style={{ paddingLeft: 20 }} />
           ) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.recScroll}>
               {recs.map(item => (
@@ -370,57 +266,27 @@ export default function HomeScreen() {
             </ScrollView>
           )}
         </View>
-      )}
 
-      {/* ====== Section 7: Kunjungi Kami ====== */}
-      {animSection(7,
-        <View style={styles.section}>
-          <SectionHeader title="Kunjungi Kami" />
-          {STORES.map((store, storeIndex) => {
-            // Distribute menu item photos across branches deterministically
-            // so each branch gets its own distinctive thumbnail that doesn't
-            // change on every render (using a simple modulo stride).
-            const stride = Math.max(1, Math.floor(storeImages.length / STORES.length) || 1);
-            const storeThumb = storeImages[storeIndex * stride]?.imageUrl;
-            return (
-              <PressableCard
-                key={store.id}
-                style={styles.storeCard}
-                onPress={() => Linking.openURL(`https://maps.google.com/?q=${store.lat},${store.lng}`)}
-              >
-                <View style={styles.storeThumbWrap}>
-                  {storeThumb ? (
-                    <Image source={{ uri: storeThumb }} style={styles.storeThumb} />
-                  ) : (
-                    <View style={styles.storeImagePlaceholder}>
-                      <Ionicons name="cafe" size={22} color={Colors.green} />
-                    </View>
-                  )}
-                </View>
-                <View style={styles.storeInfo}>
-                  <Text style={styles.storeName}>{store.name}</Text>
-                  <Text style={styles.storeAddr} numberOfLines={1}>{store.addr}</Text>
-                  <View style={styles.storeHoursRow}>
-                    <Ionicons name="time-outline" size={11} color={Colors.green} />
-                    <Text style={styles.storeHours}>{store.hours} WIB</Text>
-                  </View>
-                </View>
-                <View style={styles.naviBtn}>
-                  <Ionicons name="navigate-outline" size={16} color={Colors.green} />
-                </View>
-              </PressableCard>
-            );
-          })}
+        {/* ── More ── */}
+        <View style={styles.moreRow}>
+          <PressableCard style={styles.moreCard} onPress={() => router.push('/reservation' as any)} haptic>
+            <Ionicons name="calendar-outline" size={22} color={Colors.green} />
+            <Text style={styles.moreTitle}>Reservasi</Text>
+            <Text style={styles.moreSub}>Pesan meja</Text>
+          </PressableCard>
+          <PressableCard style={styles.moreCard} onPress={() => router.push('/barcode' as any)} haptic>
+            <Ionicons name="star-outline" size={22} color={Colors.green} />
+            <Text style={styles.moreTitle}>Member</Text>
+            <Text style={styles.moreSub}>Poin & barcode</Text>
+          </PressableCard>
         </View>
-      )}
-
-      <View style={{ height: 100 }} />
+      </Animated.View>
 
       {/* Branch bottom sheet */}
       <BranchBottomSheet
         visible={showBranchSheet}
         onClose={() => setShowBranchSheet(false)}
-        onSelect={(store) => { setBranchCode(store.branchCode); setShowBranchSheet(false); }}
+        onSelect={(s) => { setBranchCode(s.branchCode); setShowBranchSheet(false); }}
         selectedBranchCode={currentBranchCode}
       />
 
@@ -460,268 +326,123 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.cream },
 
-  // Error state
-  errorContainer: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: Spacing.xxl },
-  errorCard: { backgroundColor: Colors.white, borderRadius: 20, padding: 32, alignItems: 'center', width: '100%', shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 16, elevation: 4 },
-  errorTitle: { fontFamily: Font.displayBold, fontSize: 20, color: Colors.text, marginTop: 16, marginBottom: 8 },
-  errorDesc: { fontFamily: Font.regular, fontSize: 14, color: Colors.textSoft, textAlign: 'center', marginBottom: 24, lineHeight: 20 },
-  errorRetryBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: Colors.green, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 12 },
-  errorRetryText: { fontFamily: Font.bold, fontSize: 14, color: '#fff' },
-
   // Header
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingHorizontal: Spacing.xxl, paddingBottom: 16 },
-  headerLeft: {},
-  brandTitle: { fontFamily: Font.displayBlack, fontSize: 28, color: Colors.text, letterSpacing: -0.5 },
-  branchRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
-  branchName: { fontFamily: Font.medium, fontSize: 13, color: Colors.textSoft },
-  headerRight: { flexDirection: 'row', gap: 6, paddingTop: 4 },
-  headerIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: Colors.white, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 4, elevation: 2 },
-  notifDot: { position: 'absolute', top: 8, right: 8, width: 7, height: 7, borderRadius: 4, backgroundColor: Colors.badgeRed },
-
-  // Banner
-  bannerWrap: { marginBottom: 20 },
-  bannerCardOuter: { shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.15, shadowRadius: 20, elevation: 6 },
-  bannerCard: { width: BANNER_W, height: BANNER_H, borderRadius: 16, justifyContent: 'center', overflow: 'hidden' },
-  bannerOverlay: { flex: 1, borderRadius: 16, padding: 24, justifyContent: 'flex-end' },
-  bannerTitle: { fontFamily: Font.displayBold, fontSize: 22, color: '#fff', marginBottom: 6 },
-  bannerSub: { fontFamily: Font.regular, fontSize: 13, color: 'rgba(255,255,255,0.8)' },
-  dotsInner: { position: 'absolute', bottom: 12, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 6 },
-  dot: { width: 6, height: 6, borderRadius: 3 },
-  dotActiveInner: { width: 20, backgroundColor: '#fff' },
-  dotInactiveInner: { backgroundColor: 'rgba(255,255,255,0.4)' },
-
-  // Greeting
-  greetingRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: Spacing.xxl, marginBottom: 20 },
-  greetingText: { fontFamily: Font.regular, fontSize: 15, color: Colors.textSoft },
-  greetingName: { fontSize: 18, fontFamily: Font.bold, color: Colors.text },
-  tierPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: Colors.greenMint, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  tierPillText: { fontFamily: Font.semibold, fontSize: 11, color: Colors.green },
-  pointsPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: Colors.parchment, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  pointsText: { fontFamily: Font.extrabold, fontSize: 11, color: Colors.gold },
-
-  // Grid — 2×2 with the primary CTA as the only filled tile
-  gridWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    paddingHorizontal: Spacing.xxl,
-    marginBottom: 24,
+  header: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 20, marginBottom: 18,
   },
-  gridCard: {
-    width: (SCREEN_W - 48 - 10) / 2,
-    height: 96,
-    borderRadius: Radius.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  gridCardPrimary: {
-    shadowColor: Colors.green,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.28,
-    shadowRadius: 14,
-    elevation: 6,
-  },
-  gridCardSecondary: {
-    backgroundColor: Colors.white,
-    borderWidth: 1,
-    borderColor: '#E8E0D6',
-    ...Shadow.sm,
-  },
-  gridCardAccentGradient: {
-    flex: 1,
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: Radius.lg,
-  },
-  gridIconWrap: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    backgroundColor: Colors.greenMint,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 6,
-  },
-  gridIconAccent: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 6,
-  },
-  gridLabel: {
-    fontFamily: Font.semibold,
-    fontSize: 13,
-    color: Colors.greenDeep,
-    textAlign: 'center',
-    lineHeight: 17,
-    letterSpacing: 0.1,
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  headerIcon: { width: 34, height: 34, borderRadius: 9 },
+  brandTitle: { fontFamily: Font.display, fontSize: 22, color: Colors.greenDeep, letterSpacing: -0.3 },
+  roundBtn: {
+    width: 44, height: 44, borderRadius: 22, backgroundColor: '#FFFFFF',
+    borderWidth: 1, borderColor: Colors.border, alignItems: 'center', justifyContent: 'center',
   },
 
-  // Pill chips row — replaces the old circle icon row
-  chipsRow: {
-    gap: 10,
-    paddingHorizontal: Spacing.xxl,
-    marginBottom: 28,
-    alignItems: 'center',
+  // Branch card
+  branchCard: {
+    marginHorizontal: 20, padding: 14, borderRadius: 18, backgroundColor: '#FFFFFF',
+    borderWidth: 1, borderColor: Colors.border, gap: 14,
   },
+  branchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  branchPin: {
+    width: 40, height: 40, borderRadius: 12, backgroundColor: Colors.greenMint,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  branchLabel: { fontFamily: Font.regular, fontSize: 12, color: Colors.textSoft },
+  branchName: { fontFamily: Font.semibold, fontSize: 16, color: Colors.text, marginTop: 1 },
+  branchHours: { fontFamily: Font.regular, fontSize: 12, color: Colors.textSoft, marginTop: 1 },
+  orderBtn: {
+    height: 50, borderRadius: 14, backgroundColor: Colors.green,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+  },
+  orderBtnText: { fontFamily: Font.semibold, fontSize: 16, color: '#FFFFFF' },
+
+  // Live order
+  liveCard: {
+    marginHorizontal: 20, marginTop: 14, padding: 18, borderRadius: 20,
+    backgroundColor: Colors.greenDeep, gap: 14,
+  },
+  liveTop: { flexDirection: 'row', alignItems: 'center' },
+  liveEyebrow: {
+    fontFamily: Font.medium, fontSize: 12, letterSpacing: 1, textTransform: 'uppercase', color: '#9CCFC6',
+  },
+  liveTitle: { fontFamily: Font.displayMedium, fontSize: 22, color: '#FFFFFF', marginTop: 4 },
+  liveBar: { flexDirection: 'row', gap: 6 },
+  liveSeg: { flex: 1, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.2)' },
+  liveSegOn: { backgroundColor: Colors.gold },
+
+  // Category chips
+  chipsRow: { paddingHorizontal: 20, gap: 8, paddingTop: 20 },
   chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.md + 2,
-    paddingVertical: 10,
-    borderRadius: Radius.full,
-    backgroundColor: Colors.white,
-    borderWidth: 1,
-    borderColor: '#E8E0D6',
-    ...Shadow.sm,
+    height: 38, paddingHorizontal: 16, borderRadius: 999, justifyContent: 'center',
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: Colors.border,
   },
-  chipIcon: {
-    marginRight: 6,
-  },
-  chipLabel: {
-    fontFamily: Font.semibold,
-    fontSize: 13,
-    color: Colors.greenDeep,
-    letterSpacing: 0.1,
-  },
-  chipBadge: {
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    paddingHorizontal: 5,
-    marginLeft: 7,
-    backgroundColor: Colors.green,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chipBadgeText: {
-    fontFamily: Font.bold,
-    fontSize: 10,
-    color: '#fff',
-  },
+  chipLabel: { fontFamily: Font.medium, fontSize: 14, color: Colors.text },
 
   // Sections
-  section: { paddingHorizontal: Spacing.xxl, marginBottom: 28 },
+  section: { marginTop: 24 },
+  sectionHead: {
+    flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between',
+    paddingHorizontal: 20, marginBottom: 12,
+  },
+  sectionTitle: { fontFamily: Font.display, fontSize: 20, color: Colors.greenDeep },
+  sectionLink: { fontFamily: Font.semibold, fontSize: 14, color: Colors.green },
 
   // Rec cards
-  recScroll: { gap: 12, paddingRight: 24 },
+  recScroll: { paddingHorizontal: 20, gap: 12 },
   recCard: {
-    width: 164,
-    height: 232,
-    borderRadius: Radius.md,
-    overflow: 'hidden',
-    backgroundColor: Colors.white,
-    borderWidth: 1,
-    borderColor: '#F0E6D2',
-    ...Shadow.card,
+    width: 160, borderRadius: 16, backgroundColor: '#FFFFFF', overflow: 'hidden',
+    borderWidth: 1, borderColor: Colors.border,
   },
-  recImageWrap: {
-    width: '100%',
-    aspectRatio: 4 / 3,
-    backgroundColor: Colors.parchment,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  recImage: {
-    width: '100%',
-    height: '100%',
-    resizeMode: 'cover',
-  },
-  recPlaceholder: {
-    width: '100%',
-    height: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  recInfo: { padding: 11, flex: 1, justifyContent: 'space-between' },
-  recName: { fontFamily: Font.semibold, fontSize: 13, color: Colors.text, lineHeight: 17, letterSpacing: -0.1 },
-  recBottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  recPrice: { fontFamily: Font.bold, fontSize: 14, color: Colors.greenForest, letterSpacing: -0.2 },
+  recImageWrap: { height: 120, backgroundColor: Colors.parchment },
+  recImage: { width: '100%', height: '100%', resizeMode: 'cover' },
+  recPlaceholder: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  recInfo: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 8 },
+  recName: { fontFamily: Font.semibold, fontSize: 14, lineHeight: 18, color: Colors.text, minHeight: 36 },
+  recBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  recPrice: { fontFamily: Font.bold, fontSize: 14, color: Colors.green },
   recAddBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: Colors.green,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: Colors.green,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.25,
-    shadowRadius: 5,
-    elevation: 3,
-  },
-  recChefBadge: {
-    position: 'absolute',
-    top: 8,
-    left: 8,
-    backgroundColor: 'rgba(253, 246, 236, 0.95)',
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  recChefText: {
-    fontFamily: Font.extrabold,
-    fontSize: 8,
-    color: Colors.green,
-    letterSpacing: 0.6,
+    width: 32, height: 32, borderRadius: 16, backgroundColor: Colors.green,
+    alignItems: 'center', justifyContent: 'center',
   },
 
-  // Weekly promos
-  weeklyCardOuter: { shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.15, shadowRadius: 20, elevation: 6 },
-  weeklyCard: { width: 220, height: 140, borderRadius: 14, overflow: 'hidden', justifyContent: 'center' },
-  weeklyOverlay: { flex: 1, borderRadius: 14, padding: 16, justifyContent: 'flex-end' },
-  weeklyTitle: { fontFamily: Font.bold, fontSize: 16, color: '#fff', marginBottom: 4 },
-  weeklyDesc: { fontFamily: Font.regular, fontSize: 12, color: 'rgba(255,255,255,0.8)' },
+  // More row
+  moreRow: { flexDirection: 'row', gap: 12, paddingHorizontal: 20, marginTop: 24 },
+  moreCard: {
+    flex: 1, padding: 16, borderRadius: 16, backgroundColor: '#FFFFFF',
+    borderWidth: 1, borderColor: Colors.border, gap: 4,
+  },
+  moreTitle: { fontFamily: Font.semibold, fontSize: 15, color: Colors.text, marginTop: 8 },
+  moreSub: { fontFamily: Font.regular, fontSize: 13, color: Colors.textSoft },
 
-  // Stores
-  storeCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: Colors.white,
-    borderRadius: Radius.md,
-    padding: 12,
-    marginBottom: 10,
-    borderLeftWidth: 3,
-    borderLeftColor: Colors.goldAccent,
-    borderWidth: 1,
-    borderColor: '#F0E6D2',
-    ...Shadow.sm,
+  // Error state
+  errorContainer: { flexGrow: 1, justifyContent: 'center', padding: 20 },
+  errorCard: {
+    backgroundColor: '#FFFFFF', borderRadius: 18, padding: 28, alignItems: 'center',
+    borderWidth: 1, borderColor: Colors.border,
   },
-  storeThumbWrap: {
-    width: 68,
-    height: 68,
-    borderRadius: 12,
-    overflow: 'hidden',
-    backgroundColor: Colors.parchment,
+  errorTitle: { fontFamily: Font.display, fontSize: 18, color: Colors.text, marginTop: 12 },
+  errorDesc: { fontFamily: Font.regular, fontSize: 13, color: Colors.textSoft, marginTop: 6, textAlign: 'center' },
+  errorRetryBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 16,
+    backgroundColor: Colors.green, paddingHorizontal: 18, height: 44, borderRadius: 12,
   },
-  storeImagePlaceholder: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: Colors.greenMint,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  storeThumb: { width: '100%', height: '100%', resizeMode: 'cover' },
-  storeInfo: { flex: 1 },
-  storeName: { fontFamily: Font.bold, fontSize: 13, color: Colors.text, marginBottom: 2, letterSpacing: -0.1 },
-  storeAddr: { fontFamily: Font.regular, fontSize: 11, color: Colors.textSoft, marginBottom: 4 },
-  storeHoursRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  storeHours: { fontFamily: Font.semibold, fontSize: 11, color: Colors.green },
-  naviBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.greenMint, alignItems: 'center', justifyContent: 'center' },
+  errorRetryText: { fontFamily: Font.semibold, fontSize: 14, color: '#FFFFFF' },
 
-  // Name prompt modal
-  nameOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 32 },
-  nameCard: { backgroundColor: Colors.white, borderRadius: 20, padding: 28, width: '100%', alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.15, shadowRadius: 24, elevation: 8 },
-  nameTitle: { fontFamily: Font.displayBold, fontSize: 22, color: Colors.text, marginBottom: 4 },
-  nameSubtitle: { fontFamily: Font.regular, fontSize: 14, color: Colors.textSoft, marginBottom: 20 },
-  nameInput: { width: '100%', fontFamily: Font.medium, fontSize: 16, color: Colors.text, backgroundColor: Colors.cream, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14, borderWidth: 1, borderColor: '#E5E7EB', marginBottom: 16 },
-  nameBtn: { width: '100%', backgroundColor: Colors.green, borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
-  nameBtnText: { fontFamily: Font.bold, fontSize: 15, color: '#fff' },
-  nameSkip: { fontFamily: Font.medium, fontSize: 13, color: Colors.textSoft },
+  // Name prompt
+  nameOverlay: { flex: 1, backgroundColor: 'rgba(6,46,42,0.5)', justifyContent: 'center', padding: 24 },
+  nameCard: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 24, alignItems: 'center' },
+  nameTitle: { fontFamily: Font.display, fontSize: 22, color: Colors.greenDeep },
+  nameSubtitle: { fontFamily: Font.regular, fontSize: 14, color: Colors.textSoft, marginTop: 6 },
+  nameInput: {
+    alignSelf: 'stretch', height: 48, borderRadius: 12, borderWidth: 1, borderColor: Colors.border,
+    paddingHorizontal: 14, marginTop: 18, fontFamily: Font.regular, fontSize: 16, color: Colors.text,
+  },
+  nameBtn: {
+    alignSelf: 'stretch', height: 48, borderRadius: 12, backgroundColor: Colors.green,
+    alignItems: 'center', justifyContent: 'center', marginTop: 14,
+  },
+  nameBtnText: { fontFamily: Font.semibold, fontSize: 16, color: '#FFFFFF' },
+  nameSkip: { fontFamily: Font.medium, fontSize: 14, color: Colors.textSoft },
 });

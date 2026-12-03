@@ -145,7 +145,7 @@ export function PhoneLinkSheet({ visible, onClose, onLinked }: PhoneLinkSheetPro
                 style={{ width: '100%' }}
               >
                 <LinearGradient
-                  colors={status === 'saving' ? ['#9CA3AF', '#9CA3AF'] : [Colors.green, Colors.greenDeep]}
+                  colors={status === 'saving' ? ['#7D8884', '#7D8884'] : [Colors.green, Colors.greenDeep]}
                   style={styles.verifyBtn}
                 >
                   {status === 'saving' ? (
@@ -233,7 +233,7 @@ const styles = StyleSheet.create({
     height: 50,
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#E6E1D6',
   },
   prefixText: {
     fontFamily: Font.semibold,
@@ -250,7 +250,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: Colors.text,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#E6E1D6',
   },
   errorText: {
     fontFamily: Font.medium,

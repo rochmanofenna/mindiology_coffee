@@ -58,7 +58,7 @@ export default function ReservationSelectBranch() {
 
         {STORES.filter(s => !s.supportsDineIn).map(store => (
           <View key={store.id} style={[styles.branchCard, styles.branchDisabled]}>
-            <View style={[styles.branchIcon, { backgroundColor: '#F0EBE4' }]}>
+            <View style={[styles.branchIcon, { backgroundColor: '#ECE7DC' }]}>
               <Ionicons name="cafe-outline" size={24} color={Colors.brownLight} />
             </View>
             <View style={styles.branchInfo}>

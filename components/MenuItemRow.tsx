@@ -89,7 +89,7 @@ const styles = StyleSheet.create({
     padding: 12,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: '#F0E6D2',
+    borderColor: '#EFEAE0',
     ...Shadow.card,
   },
   soldOut: { opacity: 0.5 },

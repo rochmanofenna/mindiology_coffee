@@ -1,7 +1,7 @@
 // app/menu.tsx — Menu Screen (standalone stack screen, accessed via center button)
 import { useState, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, FlatList, StyleSheet, Image } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Font, Spacing, fmtPrice } from '@/constants/theme';
 import { useBranch } from '@/context/BranchContext';
@@ -16,8 +16,11 @@ export default function MenuScreen() {
   const router = useRouter();
   const { addToCart, cartCount, subtotal } = useCart();
   const { loading, error, reload, tabGroups, menu, allItems } = useBranch();
-  const [activeGroup, setActiveGroup] = useState<string | null>(null);
-  const [activeSub, setActiveSub] = useState<string | null>(null);
+  // Optional ?cat=<categoryKey> (from Home's category chips) opens that category directly.
+  const { cat } = useLocalSearchParams<{ cat?: string }>();
+  const initialGroup = cat ? tabGroups.find(g => g.categories.includes(cat))?.key ?? null : null;
+  const [activeGroup, setActiveGroup] = useState<string | null>(initialGroup);
+  const [activeSub, setActiveSub] = useState<string | null>(initialGroup ? cat ?? null : null);
   const [search, setSearch] = useState('');
 
   const effectiveGroup = activeGroup || (tabGroups.length > 0 ? tabGroups[0].key : null);
@@ -175,22 +178,22 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   backBtn: { width: 36, height: 36, borderRadius: 12, backgroundColor: Colors.white, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 4, elevation: 2 },
   title: { fontFamily: Font.displayBold, fontSize: 22, color: Colors.text },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: Colors.white, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11, marginBottom: 14, borderWidth: 1, borderColor: '#E8E0D8' },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: Colors.white, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11, marginBottom: 14, borderWidth: 1, borderColor: '#E6E1D6' },
   searchInput: { flex: 1, fontFamily: Font.regular, fontSize: 14, color: Colors.text },
   searchCount: { fontFamily: Font.regular, fontSize: 12, color: Colors.textSoft, marginBottom: 10, paddingHorizontal: Spacing.xxl },
   listContent: { paddingHorizontal: Spacing.xxl, paddingBottom: 40 },
 
   tabRow: { gap: 8, paddingHorizontal: Spacing.xxl, marginBottom: 16 },
-  tabChip: { height: 38, paddingHorizontal: 16, borderRadius: 19, backgroundColor: 'transparent', borderWidth: 1, borderColor: '#E0D5C7', alignItems: 'center', justifyContent: 'center' },
+  tabChip: { height: 38, paddingHorizontal: 16, borderRadius: 19, backgroundColor: 'transparent', borderWidth: 1, borderColor: '#DDD6C8', alignItems: 'center', justifyContent: 'center' },
   tabChipActive: { backgroundColor: Colors.green, borderColor: Colors.green, shadowColor: Colors.green, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 6, elevation: 3 },
   tabChipText: { fontFamily: Font.semibold, fontSize: 13, color: Colors.brown },
   tabChipTextActive: { color: '#fff' },
 
   catList: { paddingHorizontal: Spacing.xxl },
   catCard: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16, paddingHorizontal: 4, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 12, elevation: 3 },
-  catCardBorder: { borderBottomWidth: 1, borderBottomColor: '#F0EBE4' },
-  catIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#E8F0E4', alignItems: 'center', justifyContent: 'center' },
-  catThumb: { width: 56, height: 56, borderRadius: 16, overflow: 'hidden' as const, backgroundColor: '#E8F0E4' },
+  catCardBorder: { borderBottomWidth: 1, borderBottomColor: '#ECE7DC' },
+  catIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#E3EFEC', alignItems: 'center', justifyContent: 'center' },
+  catThumb: { width: 56, height: 56, borderRadius: 16, overflow: 'hidden' as const, backgroundColor: '#E3EFEC' },
   catInfo: { flex: 1 },
   catName: { fontFamily: Font.bold, fontSize: 16, color: Colors.text },
   catCount: { fontFamily: Font.regular, fontSize: 13, color: Colors.textSoft, marginTop: 2 },

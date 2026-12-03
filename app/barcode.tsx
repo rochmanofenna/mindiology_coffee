@@ -145,7 +145,7 @@ const styles = StyleSheet.create({
   instruction: { fontFamily: Font.regular, fontSize: 13, color: Colors.textSoft },
 
   bottomDecor: { flexDirection: 'row', alignItems: 'center', gap: 12, position: 'absolute', bottom: 50 },
-  decorLine: { width: 40, height: 1, backgroundColor: '#E8E0D8' },
+  decorLine: { width: 40, height: 1, backgroundColor: '#E6E1D6' },
   decorText: { fontFamily: Font.medium, fontSize: 11, color: Colors.brownLight },
 
   // Guest state

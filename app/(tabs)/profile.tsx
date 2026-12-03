@@ -28,13 +28,13 @@ type TierKey = 'Perunggu' | 'Perak' | 'Emas';
 const TIER_GRADIENTS: Record<TierKey, [string, string]> = {
   Perunggu: ['#CD7F32', '#E8B878'],
   Perak: ['#C0C0C0', '#E8E8E8'],
-  Emas: ['#D4A843', '#F5E6B8'],
+  Emas: ['#E0A23A', '#F5E6B8'],
 };
 
 const TIER_TEXT_COLORS: Record<TierKey, string> = {
   Perunggu: '#CD7F32',
   Perak: '#A0A0A0',
-  Emas: '#D4A843',
+  Emas: '#E0A23A',
 };
 
 export default function ProfileScreen() {
@@ -222,25 +222,25 @@ const styles = StyleSheet.create({
   stat: { flex: 1, alignItems: 'center' },
   statNum: { fontFamily: Font.extrabold, fontSize: 28, color: Colors.green },
   statLabel: { fontFamily: Font.semibold, fontSize: 9, color: Colors.textSoft, marginTop: 4, letterSpacing: 1 },
-  statDivider: { width: 1, height: 36, backgroundColor: '#F0EBE4' },
+  statDivider: { width: 1, height: 36, backgroundColor: '#ECE7DC' },
 
   // Settings
   settingsList: { paddingHorizontal: Spacing.xxl, marginTop: 24 },
-  settingRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#F0EBE4' },
+  settingRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#ECE7DC' },
   settingIconWrap: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.greenMint },
   settingLabel: { fontFamily: Font.medium, flex: 1, fontSize: 14, color: Colors.text },
 
   // Stores
   storesSection: { paddingHorizontal: Spacing.xxl, marginTop: 28 },
   storesTitle: { fontFamily: Font.displayBold, fontSize: 22, color: Colors.text, marginBottom: 14 },
-  storeCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 10, borderLeftWidth: 3, borderLeftColor: '#D4A843', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 12, elevation: 3 },
+  storeCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 10, borderLeftWidth: 3, borderLeftColor: '#E0A23A', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 12, elevation: 3 },
   storeTop: { flexDirection: 'row', gap: 12, marginBottom: 12 },
   storePin: { width: 36, height: 36, borderRadius: 10, backgroundColor: Colors.greenMint, alignItems: 'center', justifyContent: 'center' },
   storeInfo: { flex: 1 },
   storeName: { fontFamily: Font.bold, fontSize: 14, color: Colors.text, marginBottom: 3 },
   storeAddr: { fontFamily: Font.regular, fontSize: 12, color: Colors.textSoft, lineHeight: 17, marginBottom: 4 },
   storeHours: { fontFamily: Font.semibold, fontSize: 12, color: Colors.green },
-  naviBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, borderTopWidth: 1, borderTopColor: '#F0EBE4' },
+  naviBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, borderTopWidth: 1, borderTopColor: '#ECE7DC' },
   naviBtnCircle: { width: 28, height: 28, borderRadius: 14, backgroundColor: Colors.greenMint, alignItems: 'center', justifyContent: 'center' },
   naviBtnText: { fontFamily: Font.semibold, fontSize: 13, color: Colors.green },
 

@@ -34,7 +34,7 @@ export function SkeletonLoader({
       <View style={style}>
         <Animated.View
           style={{
-            backgroundColor: '#E8E0D8',
+            backgroundColor: '#E6E1D6',
             borderRadius: 16,
             height: 150,
             width: '100%',
@@ -57,7 +57,7 @@ export function SkeletonLoader({
           <Animated.View
             key={i}
             style={{
-              backgroundColor: '#E8E0D8',
+              backgroundColor: '#E6E1D6',
               borderRadius: 16,
               width: 160,
               height: 200,
@@ -76,7 +76,7 @@ export function SkeletonLoader({
         <Animated.View
           key={i}
           style={{
-            backgroundColor: '#E8E0D8',
+            backgroundColor: '#E6E1D6',
             borderRadius: 16,
             height,
             marginBottom: gap,

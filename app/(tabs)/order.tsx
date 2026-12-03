@@ -58,16 +58,16 @@ import {
   ArrowRight,
 } from '@/components/icons/OrderIcons';
 
-// ── Dark theme tokens (scoped to this screen only — NOT a global theme) ──
+// ── Screen tokens (scoped to this screen; light Lotus surfaces — the old dark theme was retired) ──
 const Dark = {
-  bg: '#1A1A18',         // warm near-black root canvas
-  card: '#2A2A26',       // elevated card surface
-  cardBorder: '#3A3A34', // hairline warm border
-  textPrimary: '#F5F0EB',// cream as text on dark — palette inversion
-  textSecondary: '#A09890', // warm grey
-  textMuted: '#5A5A54',  // deep muted
-  hairline: '#3A3A34',
-  spotlight: 'rgba(27,94,59,0.35)', // green halo glow behind active step
+  bg: '#F6F3EC',         // warm paper root canvas (Lotus)
+  card: '#FFFFFF',       // card surface
+  cardBorder: '#E6E1D6', // hairline warm border
+  textPrimary: '#10211E',// ink
+  textSecondary: '#5C6966',
+  textMuted: '#7D8884',
+  hairline: '#E6E1D6',
+  spotlight: 'rgba(12,107,97,0.12)', // teal halo behind active step
 } as const;
 
 // Enable LayoutAnimation on Android for smooth expand/collapse.
@@ -185,8 +185,8 @@ function QueueNumber({
 
   const color =
     state === 'cancelled' ? Dark.textMuted
-    : state === 'waiting' ? Colors.gold
-    : Colors.gold; // active state: gold on dark is the hero treatment
+    : state === 'waiting' ? Colors.green
+    : Colors.green; // active state: gold on dark is the hero treatment
 
   return (
     <View style={styles.queueNumberContainer}>
@@ -265,7 +265,7 @@ function StatusStepper({ status, dim = false }: { status: OrderStatus; dim?: boo
               {/* Current-step glyph on the right, echoing the stepper icon */}
               {isCurrent && (
                 <View style={styles.stepRightGlyph}>
-                  <CurrentIcon size={16} color={Colors.gold} strokeWidth={1.8} />
+                  <CurrentIcon size={16} color={Colors.green} strokeWidth={1.8} />
                 </View>
               )}
             </View>
@@ -299,7 +299,7 @@ function WaitingPaymentBanner({
   return (
     <View style={styles.waitingBanner}>
       <View style={styles.waitingIconWrap}>
-        <PaymentWaitAnimated size={20} color={Colors.gold} strokeWidth={1.8} />
+        <PaymentWaitAnimated size={20} color={Colors.green} strokeWidth={1.8} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.waitingTitle}>Menunggu Pembayaran</Text>
@@ -315,7 +315,7 @@ function WaitingPaymentBanner({
             onPress={onOpenPayment}
           >
             <Text style={styles.waitingActionText}>Buka {label}</Text>
-            <ArrowRight size={13} color={Colors.gold} strokeWidth={2} />
+            <ArrowRight size={13} color={Colors.green} strokeWidth={2} />
           </TouchableOpacity>
         )}
       </View>
@@ -411,7 +411,7 @@ function ActiveOrderCard({ order }: { order: Order }) {
 
   const itemCount = order.items.reduce((sum, i) => sum + i.qty, 0);
 
-  const edgeColor = isCancelled ? Colors.hibiscus : isWaitingPayment ? Colors.gold : Colors.green;
+  const edgeColor = isCancelled ? Colors.hibiscus : isWaitingPayment ? Colors.green : Colors.green;
 
   return (
     <View style={styles.activeCardOuter}>
@@ -524,7 +524,7 @@ function ActiveOrderCard({ order }: { order: Order }) {
                 style={styles.reorderBtn}
               >
                 <Text style={styles.reorderText}>Pesan Lagi</Text>
-                <ArrowRight size={13} color={Colors.gold} strokeWidth={2} />
+                <ArrowRight size={13} color={Colors.green} strokeWidth={2} />
               </TouchableOpacity>
             )}
             <View style={{ flex: 1 }} />
@@ -559,12 +559,12 @@ function ActiveOrderCard({ order }: { order: Order }) {
 
 function HistoryStatusBadge({ status }: { status: OrderStatus }) {
   const styleByStatus: Record<OrderStatus, { bg: string; color: string; label: string }> = {
-    waiting_payment: { bg: '#3A2F1A', color: Colors.gold, label: 'Belum Bayar' },
-    received: { bg: '#1F3A2C', color: '#7FCFA0', label: 'Diterima' },
-    processing: { bg: '#1F3A2C', color: '#7FCFA0', label: 'Diproses' },
-    ready: { bg: '#1F3A2C', color: '#7FCFA0', label: 'Siap' },
-    completed: { bg: '#1F3A2C', color: '#7FCFA0', label: 'Selesai' },
-    cancelled: { bg: '#3A1F23', color: '#E58894', label: 'Dibatalkan' },
+    waiting_payment: { bg: '#FBEFD9', color: '#8A5A0B', label: 'Belum Bayar' },
+    received: { bg: '#E3EFEC', color: '#0C6B61', label: 'Diterima' },
+    processing: { bg: '#E3EFEC', color: '#0C6B61', label: 'Diproses' },
+    ready: { bg: '#E3EFEC', color: '#0C6B61', label: 'Siap' },
+    completed: { bg: '#E3EFEC', color: '#0C6B61', label: 'Selesai' },
+    cancelled: { bg: '#F7E1E4', color: '#B23A48', label: 'Dibatalkan' },
   };
   const s = styleByStatus[status] ?? styleByStatus.received;
   return (
@@ -653,7 +653,7 @@ export default function OrderScreen() {
             onPress={() => router.push('/auth/welcome' as any)}
           >
             <LinearGradient
-              colors={['#E5C56D', Colors.gold]}
+              colors={[Colors.green, Colors.greenDeep]}
               style={styles.authGateBtnGradient}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
@@ -771,7 +771,7 @@ export default function OrderScreen() {
                   onPress={() => loadMoreHistory(user.authkey)}
                 >
                   <Text style={styles.loadMoreText}>Muat lebih banyak</Text>
-                  <ChevronDown size={14} color={Colors.gold} strokeWidth={2} />
+                  <ChevronDown size={14} color={Colors.green} strokeWidth={2} />
                 </TouchableOpacity>
               )}
             </>
@@ -789,7 +789,7 @@ export default function OrderScreen() {
                 onPress={() => router.push('/menu' as any)}
               >
                 <LinearGradient
-                  colors={['#E5C56D', Colors.gold]}
+                  colors={[Colors.green, Colors.greenDeep]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 0 }}
                   style={styles.ctaBtn}
@@ -839,7 +839,7 @@ const styles = StyleSheet.create({
   screenEyebrow: {
     fontFamily: Font.semibold,
     fontSize: 10,
-    color: Colors.gold,
+    color: Colors.green,
     letterSpacing: 3,
     textTransform: 'uppercase',
     marginBottom: 4,
@@ -880,7 +880,7 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: 11,
     paddingHorizontal: 7,
-    backgroundColor: Colors.gold,
+    backgroundColor: Colors.green,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -988,18 +988,18 @@ const styles = StyleSheet.create({
     letterSpacing: -0.1,
   },
   modePill: {
-    backgroundColor: 'rgba(201,168,76,0.14)',
+    backgroundColor: 'rgba(12,107,97,0.14)',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: Radius.full,
     borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.35)',
+    borderColor: 'rgba(12,107,97,0.35)',
     marginLeft: Spacing.md,
   },
   modePillText: {
     fontFamily: Font.semibold,
     fontSize: 11,
-    color: Colors.gold,
+    color: Colors.green,
     letterSpacing: 0.2,
   },
   cancelledPill: {
@@ -1030,28 +1030,28 @@ const styles = StyleSheet.create({
   waitingBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    backgroundColor: 'rgba(201,168,76,0.08)',
+    backgroundColor: 'rgba(12,107,97,0.08)',
     borderRadius: Radius.md,
     padding: Spacing.md,
     marginBottom: Spacing.md + 2,
     borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.3)',
+    borderColor: 'rgba(12,107,97,0.3)',
   },
   waitingIconWrap: {
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: 'rgba(201,168,76,0.12)',
+    backgroundColor: 'rgba(12,107,97,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: Spacing.md,
     borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.35)',
+    borderColor: 'rgba(12,107,97,0.35)',
   },
   waitingTitle: {
     fontFamily: Font.bold,
     fontSize: 14,
-    color: Colors.gold,
+    color: Colors.green,
     marginBottom: 3,
     letterSpacing: -0.1,
   },
@@ -1071,14 +1071,14 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 12,
     borderRadius: Radius.full,
-    backgroundColor: 'rgba(201,168,76,0.15)',
+    backgroundColor: 'rgba(12,107,97,0.15)',
     borderWidth: 1,
-    borderColor: Colors.gold,
+    borderColor: Colors.green,
   },
   waitingActionText: {
     fontFamily: Font.bold,
     fontSize: 12,
-    color: Colors.gold,
+    color: Colors.green,
   },
 
   /* ── Stuck-payment banner (settlement + !flagPushToPOS) ─────────────── */
@@ -1207,7 +1207,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   stepLabelDone: {
-    color: '#7FCFA0', // lightened green so it reads on dark
+    color: Colors.green,
   },
   stepLabelCurrent: {
     fontFamily: Font.bold,
@@ -1221,7 +1221,7 @@ const styles = StyleSheet.create({
   stepEstimate: {
     fontFamily: Font.regular,
     fontSize: 11,
-    color: Colors.gold,
+    color: Colors.green,
     marginTop: 2,
     fontStyle: 'italic',
     opacity: 0.85,
@@ -1287,7 +1287,7 @@ const styles = StyleSheet.create({
   detailsItemQty: {
     fontFamily: Font.bold,
     fontSize: 12,
-    color: Colors.gold,
+    color: Colors.green,
     width: 26,
   },
   detailsItemName: {
@@ -1340,7 +1340,7 @@ const styles = StyleSheet.create({
   reorderText: {
     fontFamily: Font.bold,
     fontSize: 12,
-    color: Colors.gold,
+    color: Colors.green,
     letterSpacing: 0.1,
   },
   chevronWrap: {
@@ -1431,7 +1431,7 @@ const styles = StyleSheet.create({
   historyDateText: {
     fontFamily: Font.displayBold,
     fontSize: 13,
-    color: Colors.gold,
+    color: Colors.green,
     textAlign: 'center',
     letterSpacing: -0.1,
   },
@@ -1488,7 +1488,7 @@ const styles = StyleSheet.create({
   loadMoreText: {
     fontFamily: Font.bold,
     fontSize: 13,
-    color: Colors.gold,
+    color: Colors.green,
     letterSpacing: 0.1,
   },
 
@@ -1520,12 +1520,12 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm + 2,
     borderRadius: Radius.full,
     borderWidth: 1,
-    borderColor: Colors.gold,
+    borderColor: Colors.green,
   },
   errorRetryText: {
     fontFamily: Font.bold,
     fontSize: 12,
-    color: Colors.gold,
+    color: Colors.green,
   },
 
   /* ── Auth gate ────────────────────────────────────────────────────── */
@@ -1547,7 +1547,7 @@ const styles = StyleSheet.create({
   authGateBtn: {
     borderRadius: Radius.md,
     overflow: 'hidden',
-    shadowColor: Colors.gold,
+    shadowColor: Colors.green,
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.35,
     shadowRadius: 14,
@@ -1560,7 +1560,7 @@ const styles = StyleSheet.create({
   authGateBtnText: {
     fontFamily: Font.bold,
     fontSize: 15,
-    color: Colors.greenDeep,
+    color: '#FFFFFF',
     letterSpacing: 0.2,
   },
 
@@ -1575,7 +1575,7 @@ const styles = StyleSheet.create({
     gap: 8,
     height: 56,
     borderRadius: Radius.md,
-    shadowColor: Colors.gold,
+    shadowColor: Colors.green,
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.35,
     shadowRadius: 14,
@@ -1584,7 +1584,7 @@ const styles = StyleSheet.create({
   ctaText: {
     fontFamily: Font.bold,
     fontSize: 15,
-    color: Colors.greenDeep,
+    color: '#FFFFFF',
     letterSpacing: 0.3,
   },
 

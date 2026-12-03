@@ -254,12 +254,12 @@ const styles = StyleSheet.create({
 
   notesSection: { paddingHorizontal: Spacing.xxl, marginBottom: 20 },
   notesTitle: { fontFamily: Font.bold, fontSize: 14, color: Colors.text, marginBottom: 10 },
-  notesInput: { fontFamily: Font.regular, backgroundColor: Colors.white, borderRadius: 14, padding: 14, fontSize: 14, color: Colors.text, borderWidth: 1, borderColor: '#F0EBE4', minHeight: 80, textAlignVertical: 'top' },
+  notesInput: { fontFamily: Font.regular, backgroundColor: Colors.white, borderRadius: 14, padding: 14, fontSize: 14, color: Colors.text, borderWidth: 1, borderColor: '#ECE7DC', minHeight: 80, textAlignVertical: 'top' },
 
   errorWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: Spacing.xxl, padding: 12, backgroundColor: Colors.hibiscusLight, borderRadius: 10 },
   errorText: { fontFamily: Font.medium, fontSize: 13, color: Colors.hibiscus, flex: 1 },
 
-  bottomBar: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: Spacing.xxl, backgroundColor: Colors.cream, borderTopWidth: 1, borderTopColor: '#F0EBE4' },
+  bottomBar: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: Spacing.xxl, backgroundColor: Colors.cream, borderTopWidth: 1, borderTopColor: '#ECE7DC' },
   ctaBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 54, borderRadius: 14, shadowColor: Colors.green, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.25, shadowRadius: 12, elevation: 5 },
   ctaText: { fontFamily: Font.bold, fontSize: 16, color: '#fff' },
 });
@@ -273,7 +273,7 @@ const successStyles = StyleSheet.create({
   card: { backgroundColor: Colors.white, borderRadius: 16, padding: 20, width: '100%', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 10, elevation: 2, marginBottom: 24 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
   label: { fontFamily: Font.medium, fontSize: 14, color: Colors.text },
-  divider: { height: 1, backgroundColor: '#F0EBE4', marginVertical: 12 },
+  divider: { height: 1, backgroundColor: '#ECE7DC', marginVertical: 12 },
   code: { fontFamily: Font.regular, fontSize: 11, color: Colors.textSoft, marginBottom: 4 },
   codeValue: { fontFamily: Font.extrabold, fontSize: 20, color: Colors.green, letterSpacing: 1 },
 

@@ -4,10 +4,11 @@
 import Constants from 'expo-constants';
 import { useState, useEffect } from 'react';
 import {
-  View, Text, TouchableOpacity, StyleSheet, Dimensions,
+  View, Text, TouchableOpacity, StyleSheet, Dimensions, Image,
   ActivityIndicator, Alert, Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Haptics from 'expo-haptics';
@@ -16,7 +17,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const BTN_WIDTH = SCREEN_WIDTH - Spacing.xxl * 2;
+const BTN_WIDTH = SCREEN_WIDTH - 56;
 
 export default function WelcomeScreen() {
   const insets = useSafeAreaInsets();
@@ -54,36 +55,37 @@ export default function WelcomeScreen() {
 
   return (
     <View style={styles.container}>
-      {/* ─── Top: Brand identity ─── */}
-      <View style={[styles.brandSection, { paddingTop: insets.top + 40 }]}>
-        <View style={styles.decorLine} />
-        <Text style={styles.brandName}>Mindiology</Text>
-        <Text style={styles.tagline}>Order your favorite food & drinks</Text>
+      <StatusBar style="light" />
+      {/* Decorative concentric rings, echoing the lotus icon */}
+      <View pointerEvents="none" style={styles.rings}>
+        {[0, 1, 2, 3].map((i) => (
+          <View key={i} style={[styles.ring, { width: 520 - i * 104, height: 520 - i * 104, borderRadius: (520 - i * 104) / 2 }]} />
+        ))}
       </View>
 
-      {/* ─── Center: Visual element ─── */}
-      <View style={styles.centerSection}>
-        <View style={styles.iconOuter}>
-          <View style={styles.iconInner}>
-            <Ionicons name="restaurant" size={44} color={Colors.green} />
-          </View>
-        </View>
+      {/* ─── Top: brand + promise ─── */}
+      <View style={[styles.brandSection, { paddingTop: insets.top + 64 }]}>
+        <Image source={require('../../assets/icon.png')} style={styles.appIcon} accessibilityLabel="Mindiology" />
+        <Text style={styles.headline}>Kopi, makanan,{'\n'}tanpa antre.</Text>
+        <Text style={styles.tagline}>
+          Pesan dari Mindiology Coffee, Sandwicherie Lakeside dan Kamarasan — ambil saat sudah siap.
+        </Text>
       </View>
 
-      {/* ─── Bottom: Auth actions ─── */}
+      {/* ─── Bottom: auth actions ─── */}
       <View style={[styles.bottomSection, { paddingBottom: insets.bottom + 24 }]}>
-        {/* Sign in with Apple — PRIMARY (Apple Guideline 4.8) */}
+        {/* Sign in with Apple — PRIMARY (Apple Guideline 4.8). White style on the dark canvas. */}
         {appleAvailable && (
           <View style={styles.appleWrap}>
             {loadingApple ? (
               <View style={styles.appleLoading}>
-                <ActivityIndicator color="#fff" size="small" />
+                <ActivityIndicator color="#000" size="small" />
                 <Text style={styles.appleLoadingText}>Connecting...</Text>
               </View>
             ) : (
               <AppleAuthentication.AppleAuthenticationButton
                 buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-                buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+                buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
                 cornerRadius={14}
                 style={styles.appleBtn}
                 onPress={handleAppleSignIn}
@@ -92,10 +94,8 @@ export default function WelcomeScreen() {
           </View>
         )}
 
-        {/* Guest mode — text link */}
-        <TouchableOpacity style={styles.guestBtn} onPress={handleGuest} activeOpacity={0.6} disabled={loadingApple}>
+        <TouchableOpacity style={styles.guestBtn} onPress={handleGuest} activeOpacity={0.7} disabled={loadingApple}>
           <Text style={styles.guestText}>Continue as Guest</Text>
-          <Ionicons name="arrow-forward" size={14} color={Colors.textSoft} style={{ marginLeft: 4 }} />
         </TouchableOpacity>
 
         <Text style={styles.versionText}>Mindiology v{Constants.expoConfig?.version ?? '1.0.0'}</Text>
@@ -107,111 +107,97 @@ export default function WelcomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.cream,
+    backgroundColor: Colors.greenDeep,
+    justifyContent: 'space-between',
+    overflow: 'hidden',
+  },
+  rings: {
+    position: 'absolute',
+    right: -230,
+    top: 170,
+    width: 520,
+    height: 520,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ring: {
+    position: 'absolute',
+    borderWidth: 1,
+    borderColor: 'rgba(12,107,97,0.75)',
   },
 
   // ─── Brand ───
   brandSection: {
-    alignItems: 'center',
-    paddingHorizontal: Spacing.xxl,
+    paddingHorizontal: 28,
   },
-  decorLine: {
-    width: 32,
-    height: 2,
-    backgroundColor: Colors.gold,
-    borderRadius: 1,
-    marginBottom: 20,
+  appIcon: {
+    width: 72,
+    height: 72,
+    borderRadius: 18,
+    marginBottom: 24,
   },
-  brandName: {
-    fontFamily: Font.displayBlack,
-    fontSize: 44,
-    color: Colors.greenForest,
-    letterSpacing: -1,
+  headline: {
+    fontFamily: Font.displayMedium,
+    fontSize: 42,
+    lineHeight: 46,
+    color: '#FFFFFF',
+    letterSpacing: -0.8,
   },
   tagline: {
     fontFamily: Font.regular,
-    fontSize: 15,
-    color: Colors.textSoft,
-    letterSpacing: 0.3,
-    marginTop: 18,
-  },
-
-  // ─── Center icon ───
-  centerSection: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconOuter: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    borderWidth: 1.5,
-    borderColor: Colors.greenMint,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconInner: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: Colors.greenMint,
-    alignItems: 'center',
-    justifyContent: 'center',
+    fontSize: 16,
+    lineHeight: 24,
+    color: '#B9D9D3',
+    marginTop: 16,
+    maxWidth: 300,
   },
 
   // ─── Bottom actions ───
   bottomSection: {
-    alignItems: 'center',
-    paddingHorizontal: Spacing.xxl,
+    paddingHorizontal: 28,
   },
-
-  // Apple button
   appleWrap: {
     width: BTN_WIDTH,
     marginBottom: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    elevation: 4,
   },
   appleBtn: {
     width: BTN_WIDTH,
-    height: 52,
+    height: 54,
   },
   appleLoading: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     width: BTN_WIDTH,
-    height: 52,
+    height: 54,
     borderRadius: 14,
-    backgroundColor: '#000',
+    backgroundColor: '#FFFFFF',
   },
   appleLoadingText: {
     fontFamily: Font.semibold,
     fontSize: 16,
-    color: '#fff',
+    color: '#000',
     marginLeft: 8,
   },
-
-  // Guest link
   guestBtn: {
-    flexDirection: 'row',
+    width: BTN_WIDTH,
+    height: 50,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
     alignItems: 'center',
-    paddingVertical: Spacing.md,
+    justifyContent: 'center',
   },
   guestText: {
     fontFamily: Font.medium,
-    fontSize: 14,
-    color: Colors.textSoft,
+    fontSize: 16,
+    color: '#FFFFFF',
   },
-
   versionText: {
     fontFamily: Font.regular,
-    fontSize: 11,
-    color: Colors.textSoft + '88',
-    marginTop: 16,
+    fontSize: 12,
+    color: '#7FA9A2',
+    marginTop: 18,
+    textAlign: 'center',
   },
 });

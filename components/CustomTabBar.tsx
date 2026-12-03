@@ -141,7 +141,7 @@ export function CustomTabBar({ state, descriptors, navigation }: BottomTabBarPro
               <Ionicons
                 name={isFocused ? tab.iconActive : tab.iconInactive}
                 size={22}
-                color={isFocused ? Colors.greenForest : '#9CA3AF'}
+                color={isFocused ? Colors.greenForest : '#7D8884'}
               />
               {showOrderDot && <View style={styles.orderDot} />}
             </Animated.View>
@@ -180,7 +180,7 @@ const styles = StyleSheet.create({
   tabLabel: {
     fontFamily: Font.semibold,
     fontSize: 10,
-    color: '#9CA3AF',
+    color: '#7D8884',
     letterSpacing: 0.3,
   },
   tabLabelActive: {

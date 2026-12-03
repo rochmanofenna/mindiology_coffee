@@ -231,7 +231,7 @@ const styles = StyleSheet.create({
 
   // Date picker
   dateRow: { gap: 8, paddingRight: 24 },
-  dateCard: { width: 68, paddingVertical: 14, borderRadius: 14, backgroundColor: Colors.white, alignItems: 'center', borderWidth: 1, borderColor: '#E8E0D8', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 4, elevation: 1 },
+  dateCard: { width: 68, paddingVertical: 14, borderRadius: 14, backgroundColor: Colors.white, alignItems: 'center', borderWidth: 1, borderColor: '#E6E1D6', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 4, elevation: 1 },
   dateCardActive: { backgroundColor: Colors.green, borderColor: Colors.green, shadowColor: Colors.green, shadowOpacity: 0.2, shadowRadius: 8, elevation: 3 },
   dateDayName: { fontFamily: Font.medium, fontSize: 11, color: Colors.textSoft, marginBottom: 4 },
   dateDayNum: { fontFamily: Font.extrabold, fontSize: 22, color: Colors.text, marginBottom: 2 },
@@ -240,7 +240,7 @@ const styles = StyleSheet.create({
 
   // Time slots
   timeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  timeSlot: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, backgroundColor: Colors.white, borderWidth: 1, borderColor: '#E8E0D8' },
+  timeSlot: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, backgroundColor: Colors.white, borderWidth: 1, borderColor: '#E6E1D6' },
   timeSlotActive: { backgroundColor: Colors.green, borderColor: Colors.green },
   timeText: { fontFamily: Font.semibold, fontSize: 14, color: Colors.text },
   timeTextActive: { color: '#fff' },
@@ -250,14 +250,14 @@ const styles = StyleSheet.create({
 
   // Party size
   partyRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 24 },
-  partyBtn: { width: 48, height: 48, borderRadius: 14, borderWidth: 2, borderColor: '#E8E0D8', alignItems: 'center', justifyContent: 'center' },
+  partyBtn: { width: 48, height: 48, borderRadius: 14, borderWidth: 2, borderColor: '#E6E1D6', alignItems: 'center', justifyContent: 'center' },
   partyBtnAdd: { width: 48, height: 48, borderRadius: 14, backgroundColor: Colors.green, alignItems: 'center', justifyContent: 'center' },
   partyDisplay: { alignItems: 'center' },
   partyNum: { fontFamily: Font.displayBlack, fontSize: 40, color: Colors.text },
   partyLabel: { fontFamily: Font.regular, fontSize: 12, color: Colors.textSoft, marginTop: -2 },
 
   // Bottom
-  bottomBar: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: Spacing.xxl, backgroundColor: Colors.cream, borderTopWidth: 1, borderTopColor: '#F0EBE4' },
+  bottomBar: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: Spacing.xxl, backgroundColor: Colors.cream, borderTopWidth: 1, borderTopColor: '#ECE7DC' },
   ctaBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: Colors.green, height: 54, borderRadius: 14, shadowColor: Colors.green, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.25, shadowRadius: 12, elevation: 5 },
   ctaBtnDisabled: { backgroundColor: Colors.brownLight, opacity: 0.5 },
   ctaText: { fontFamily: Font.bold, fontSize: 16, color: '#fff' },

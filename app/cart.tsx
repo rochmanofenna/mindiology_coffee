@@ -1155,7 +1155,7 @@ export default function CartScreen() {
         >
           <LinearGradient
             colors={
-              checkoutDisabled ? ['#9CA3AF', '#9CA3AF'] : [Colors.green, Colors.greenDeep]
+              checkoutDisabled ? ['#7D8884', '#7D8884'] : [Colors.green, Colors.greenDeep]
             }
             style={[
               styles.checkoutBtn,
@@ -1254,7 +1254,7 @@ const styles = StyleSheet.create({
   modeBtnInactive: {
     backgroundColor: Colors.white,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#E6E1D6',
   },
   modeBtnLabel: {
     fontSize: 13,
@@ -1270,9 +1270,9 @@ const styles = StyleSheet.create({
   // Delivery address
   deliverySection: { paddingHorizontal: Spacing.xxl, marginBottom: 12, zIndex: 10 },
   deliveryTitle: { fontFamily: Font.bold, fontSize: 14, color: Colors.text, marginBottom: 8 },
-  deliveryInput: { fontFamily: Font.medium, fontSize: 14, color: Colors.text, backgroundColor: Colors.white, borderRadius: 12, borderWidth: 1, borderColor: '#E5E7EB', paddingHorizontal: 14, height: 44 },
+  deliveryInput: { fontFamily: Font.medium, fontSize: 14, color: Colors.text, backgroundColor: Colors.white, borderRadius: 12, borderWidth: 1, borderColor: '#E6E1D6', paddingHorizontal: 14, height: 44 },
   suggestionsBox: { backgroundColor: Colors.white, borderRadius: 12, marginTop: 4, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 8, elevation: 3, overflow: 'hidden' },
-  suggestionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: '#F0EBE4' },
+  suggestionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: '#ECE7DC' },
   suggestionText: { fontFamily: Font.regular, fontSize: 13, color: Colors.text, flex: 1 },
   deliveryStatus: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
   deliveryStatusText: { fontFamily: Font.medium, fontSize: 12, color: Colors.textSoft },
@@ -1331,13 +1331,13 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 10,
-    backgroundColor: '#E8F0E4',
+    backgroundColor: '#E3EFEC',
   },
   thumbPlaceholder: {
     width: 56,
     height: 56,
     borderRadius: 10,
-    backgroundColor: '#E8F0E4',
+    backgroundColor: '#E3EFEC',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1392,7 +1392,7 @@ const styles = StyleSheet.create({
   lineTotal: {
     fontFamily: Font.bold,
     fontSize: 14,
-    color: '#1B4332',
+    color: '#062E2A',
   },
   trashBtn: {
     width: 28,
@@ -1435,7 +1435,7 @@ const styles = StyleSheet.create({
   },
   breakdownDivider: {
     height: 1,
-    backgroundColor: '#E5E7EB',
+    backgroundColor: '#E6E1D6',
     marginVertical: 8,
   },
   totalLabel: {
@@ -1452,11 +1452,11 @@ const styles = StyleSheet.create({
   // Payment Method
   paymentSection: { paddingHorizontal: Spacing.xxl, marginTop: 16, marginBottom: 16 },
   paymentTitle: { fontFamily: Font.bold, fontSize: 16, color: Colors.text, marginBottom: 12 },
-  paymentCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: Colors.white, borderRadius: 14, padding: 14, marginBottom: 8, borderWidth: 1.5, borderColor: '#F0EBE4', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 4, elevation: 1 },
+  paymentCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: Colors.white, borderRadius: 14, padding: 14, marginBottom: 8, borderWidth: 1.5, borderColor: '#ECE7DC', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 4, elevation: 1 },
   paymentCardActive: { borderColor: Colors.green, backgroundColor: Colors.greenMint + '30' },
-  paymentIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#F5F1EC', alignItems: 'center', justifyContent: 'center' },
+  paymentIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#F2EEE6', alignItems: 'center', justifyContent: 'center' },
   paymentName: { fontFamily: Font.semibold, fontSize: 14, color: Colors.text, flex: 1 },
-  paymentCardDisabled: { opacity: 0.5, borderColor: '#F0EBE4' },
+  paymentCardDisabled: { opacity: 0.5, borderColor: '#ECE7DC' },
   comingSoonText: { fontFamily: Font.medium, fontSize: 11, color: Colors.brownLight },
 
   // Staging Banner
@@ -1468,7 +1468,7 @@ const styles = StyleSheet.create({
   promoToggle: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12 },
   promoToggleText: { fontFamily: Font.semibold, fontSize: 14, color: Colors.green, flex: 1 },
   promoInputRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
-  promoInput: { flex: 1, fontFamily: Font.regular, backgroundColor: Colors.white, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: Colors.text, borderWidth: 1, borderColor: '#F0EBE4', textTransform: 'uppercase' },
+  promoInput: { flex: 1, fontFamily: Font.regular, backgroundColor: Colors.white, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: Colors.text, borderWidth: 1, borderColor: '#ECE7DC', textTransform: 'uppercase' },
   promoApplyBtn: { backgroundColor: Colors.green, paddingHorizontal: 16, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   promoApplyText: { fontFamily: Font.bold, fontSize: 13, color: '#fff' },
   discountRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
@@ -1669,7 +1669,7 @@ const confirmStyles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: '#E5E7EB',
+    backgroundColor: '#E6E1D6',
     marginVertical: 10,
   },
   totalLabel: {

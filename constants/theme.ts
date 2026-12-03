@@ -1,35 +1,35 @@
 // constants/theme.ts
-// Kamarasan Soulfood Nusantara — Design System
+// Mindiology — "Lotus" design system (teal from the app icon, warm paper, one saffron accent)
 
 export const Colors = {
-  cream: '#FDF6EC',
-  parchment: '#F5EBDA',
-  gold: '#C9A84C',
-  goldLight: '#E8D5A0',
-  green: '#1B5E3B',
-  greenDeep: '#0E3A24',
-  greenLight: '#2D8B5E',
-  greenMint: '#D4E8DB',
-  hibiscus: '#C43A4B',
-  hibiscusLight: '#F2D1D5',
-  brown: '#5C3D2E',
-  brownLight: '#8B6B56',
-  espresso: '#2A1A0E',
+  cream: '#F6F3EC',
+  parchment: '#EFEAE0',
+  gold: '#E0A23A',
+  goldLight: '#F4DDB0',
+  green: '#0C6B61',
+  greenDeep: '#062E2A',
+  greenLight: '#1A8A7D',
+  greenMint: '#E3EFEC',
+  hibiscus: '#B23A48',
+  hibiscusLight: '#F7E1E4',
+  brown: '#3E4B48',
+  brownLight: '#6B7774',
+  espresso: '#10211E',
   white: '#FFFFFF',
-  text: '#1E1E1E',
-  textSoft: '#6B5D50',
-  border: '#E8D5A044',
-  shadow: 'rgba(27,94,59,0.08)',
-  shadowMd: 'rgba(27,94,59,0.14)',
+  text: '#10211E',
+  textSoft: '#5C6966',
+  border: '#E6E1D6',
+  shadow: 'rgba(6,46,42,0.08)',
+  shadowMd: 'rgba(6,46,42,0.14)',
   transparent: 'transparent',
-  // ISMAYA-inspired variants
-  greenForest: '#1B4332',
-  greenSage: '#2D6A4F',
-  greenPale: '#B7E4C7',
-  badgeRed: '#EF4444',
-  muted: '#6B7280',
-  goldAccent: '#D4A843',
-  textBody: '#4A5568',
+  // Legacy aliases — kept so existing screens keep compiling; all map into the Lotus palette
+  greenForest: '#062E2A',
+  greenSage: '#0C6B61',
+  greenPale: '#CFE7E2',
+  badgeRed: '#D64545',
+  muted: '#6B7774',
+  goldAccent: '#E0A23A',
+  textBody: '#3E4B48',
 } as const;
 
 // Font families — loaded in _layout.tsx via expo-google-fonts
@@ -40,9 +40,10 @@ export const Font = {
   bold: 'DMSans_700Bold',
   extrabold: 'DMSans_800ExtraBold',
   // Display serif for brand/headings
-  display: 'Fraunces_700Bold',
-  displayBold: 'Fraunces_800ExtraBold',
-  displayBlack: 'Fraunces_900Black',
+  display: 'Fraunces_600SemiBold',
+  displayBold: 'Fraunces_600SemiBold',
+  displayBlack: 'Fraunces_700Bold',
+  displayMedium: 'Fraunces_500Medium',
 } as const;
 
 export const Spacing = {

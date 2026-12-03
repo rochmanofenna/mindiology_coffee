@@ -258,7 +258,7 @@ export default function ItemDetailScreen() {
             <TextInput
               style={styles.notesInput}
               placeholder="Catatan khusus (opsional)"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor="#7D8884"
               value={notes}
               onChangeText={setNotes}
               multiline
@@ -309,7 +309,7 @@ export default function ItemDetailScreen() {
           <LinearGradient
             colors={
               item.soldOut
-                ? ['#9CA3AF', '#6B7280']
+                ? ['#7D8884', '#6B7280']
                 : addedAnim
                   ? [Colors.greenLight, Colors.green]
                   : [Colors.green, Colors.greenDeep]
@@ -375,7 +375,7 @@ const styles = StyleSheet.create({
   heroWrap: {
     width: SCREEN_W,
     height: HERO_HEIGHT,
-    backgroundColor: '#E8F0E4',
+    backgroundColor: '#E3EFEC',
   },
   heroImage: {
     width: '100%',
@@ -503,14 +503,14 @@ const styles = StyleSheet.create({
   taxNote: {
     fontSize: 12,
     fontFamily: Font.regular,
-    color: '#9CA3AF',
+    color: '#7D8884',
     marginBottom: 4,
   },
 
   // Divider
   divider: {
     height: 1,
-    backgroundColor: '#F0EBE4',
+    backgroundColor: '#ECE7DC',
     marginHorizontal: Spacing.xxl,
     marginTop: 16,
     marginBottom: 8,
@@ -542,7 +542,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#F5F1EC',
+    borderBottomColor: '#F2EEE6',
   },
   extraLeft: {
     flexDirection: 'row',
@@ -555,7 +555,7 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: 6,
     borderWidth: 2,
-    borderColor: '#E8E0D8',
+    borderColor: '#E6E1D6',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -588,7 +588,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#F0EBE4',
+    borderColor: '#ECE7DC',
     minHeight: 50,
     fontFamily: Font.regular,
     fontSize: 14,
@@ -613,12 +613,12 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 22,
     borderWidth: 2,
-    borderColor: '#F0EBE4',
+    borderColor: '#ECE7DC',
     alignItems: 'center',
     justifyContent: 'center',
   },
   qtyBtnDisabled: {
-    borderColor: '#F5F1EC',
+    borderColor: '#F2EEE6',
   },
   qtyBtnAdd: {
     width: 44,
@@ -646,7 +646,7 @@ const styles = StyleSheet.create({
     paddingTop: 14,
     backgroundColor: '#fff',
     borderTopWidth: 1,
-    borderTopColor: '#F0EBE4',
+    borderTopColor: '#ECE7DC',
   },
   addBtn: {
     height: 56,

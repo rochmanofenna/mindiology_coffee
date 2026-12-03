@@ -47,7 +47,7 @@ export const StepCheckmark: React.FC<IconProps> = ({
  * ───────────────────────────────────────────────────────────── */
 export const StepClock: React.FC<IconProps> = ({
   size = 18,
-  color = '#A09890',
+  color = '#6B7774',
   strokeWidth = 1.6,
   style,
 }) => (
@@ -83,7 +83,7 @@ export const StepClock: React.FC<IconProps> = ({
  * ───────────────────────────────────────────────────────────── */
 export const StepFlame: React.FC<IconProps> = ({
   size = 18,
-  color = '#C9A84C',
+  color = '#E0A23A',
   strokeWidth = 1.8,
   style,
 }) => (
@@ -111,7 +111,7 @@ export const StepFlame: React.FC<IconProps> = ({
  * ───────────────────────────────────────────────────────────── */
 export const StepBell: React.FC<IconProps> = ({
   size = 18,
-  color = '#A09890',
+  color = '#6B7774',
   strokeWidth = 1.6,
   style,
 }) => (
@@ -154,7 +154,7 @@ export const StepBell: React.FC<IconProps> = ({
  * ───────────────────────────────────────────────────────────── */
 export const StepStar: React.FC<IconProps> = ({
   size = 18,
-  color = '#C9A84C',
+  color = '#E0A23A',
   strokeWidth = 1.8,
   style,
 }) => (
@@ -216,7 +216,7 @@ export const CancelX: React.FC<IconProps> = ({
  * ───────────────────────────────────────────────────────────── */
 export const PaymentWait: React.FC<IconProps> = ({
   size = 18,
-  color = '#C9A84C',
+  color = '#E0A23A',
   strokeWidth = 1.8,
   style,
 }) => (
@@ -288,7 +288,7 @@ export const PaymentWaitAnimated: React.FC<IconProps> = (props) => {
  * ───────────────────────────────────────────────────────────── */
 export const EmptyOrderGlyph: React.FC<IconProps> = ({
   size = 56,
-  color = '#F5F0EB',
+  color = '#F2EEE6',
   strokeWidth = 1.8,
   style,
 }) => (
@@ -387,7 +387,7 @@ export const CtaForkKnife: React.FC<IconProps> = ({
  * ───────────────────────────────────────────────────────────── */
 export const ChevronDown: React.FC<IconProps> = ({
   size = 14,
-  color = '#A09890',
+  color = '#6B7774',
   strokeWidth = 1.8,
   style,
 }) => (
@@ -403,7 +403,7 @@ export const ChevronDown: React.FC<IconProps> = ({
 
 export const ChevronUp: React.FC<IconProps> = ({
   size = 14,
-  color = '#A09890',
+  color = '#6B7774',
   strokeWidth = 1.8,
   style,
 }) => (
@@ -423,7 +423,7 @@ export const ChevronUp: React.FC<IconProps> = ({
  * ───────────────────────────────────────────────────────────── */
 export const SyncDot: React.FC<IconProps> = ({
   size = 10,
-  color = '#A09890',
+  color = '#6B7774',
   strokeWidth = 1.4,
   style,
 }) => (
@@ -438,7 +438,7 @@ export const SyncDot: React.FC<IconProps> = ({
  * ───────────────────────────────────────────────────────────── */
 export const ArrowRight: React.FC<IconProps> = ({
   size = 14,
-  color = '#C9A84C',
+  color = '#E0A23A',
   strokeWidth = 1.8,
   style,
 }) => (

@@ -7,7 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Sentry from '@sentry/react-native';
 import { useFonts as useDMSans, DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold, DMSans_800ExtraBold } from '@expo-google-fonts/dm-sans';
-import { useFonts as useFraunces, Fraunces_700Bold, Fraunces_800ExtraBold, Fraunces_900Black } from '@expo-google-fonts/fraunces';
+import { useFonts as useFraunces, Fraunces_500Medium, Fraunces_600SemiBold, Fraunces_700Bold, Fraunces_800ExtraBold, Fraunces_900Black } from '@expo-google-fonts/fraunces';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { BranchProvider } from '@/context/BranchContext';
@@ -177,6 +177,8 @@ function RootLayout() {
     DMSans_800ExtraBold,
   });
   const [frauncesLoaded, frauncesError] = useFraunces({
+    Fraunces_500Medium,
+    Fraunces_600SemiBold,
     Fraunces_700Bold,
     Fraunces_800ExtraBold,
     Fraunces_900Black,
