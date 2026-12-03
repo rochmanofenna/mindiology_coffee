@@ -399,3 +399,7 @@ export const getUserAddresses = (userToken: string): Promise<UserAddress[] | { d
 
 export const registerPushToken = (phone: string, token: string) =>
   api('/api/push/register', { body: { phone, token } });
+
+// ─── Sign in with Apple token revocation (account deletion, guideline 5.1.1(v)) ───
+export const revokeAppleToken = (authorizationCode: string) =>
+  api('/api/auth/apple/revoke', { body: { authorizationCode } });

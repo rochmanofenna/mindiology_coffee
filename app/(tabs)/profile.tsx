@@ -100,7 +100,8 @@ export default function ProfileScreen() {
             try {
               await deleteAccount();
               router.replace('/auth/welcome' as any);
-            } catch (err) {
+            } catch (err: any) {
+              if (err?.code === 'ERR_REQUEST_CANCELED') return; // user backed out of the Apple prompt
               Sentry.captureException(err, { tags: { context: 'delete_account' } });
               Alert.alert('Gagal', 'Terjadi kesalahan saat menghapus akun. Silakan coba lagi.');
             }

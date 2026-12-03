@@ -11,6 +11,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
+import crypto from 'node:crypto';
 
 const app = express();
 
@@ -553,6 +554,80 @@ app.post('/api/reservations', async (req, res) => {
 // ═══════════════════════════════════════
 // 10. USER SESSION
 // ═══════════════════════════════════════
+
+// ─── Sign in with Apple: token revocation on account deletion ───
+// Guideline 5.1.1(v) / TN3194. The app re-authenticates the user at deletion
+// time and sends us a fresh authorizationCode; we exchange it for a refresh
+// token and immediately revoke it. No Apple tokens are ever stored.
+// Env: APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY (.p8 contents; literal
+// "\n" sequences are accepted), APPLE_CLIENT_ID (defaults to the bundle ID).
+const APPLE_CLIENT_ID = process.env.APPLE_CLIENT_ID || 'com.kamarasan.app';
+
+function appleClientSecret(): string | null {
+  const teamId = process.env.APPLE_TEAM_ID;
+  const keyId = process.env.APPLE_KEY_ID;
+  const pem = process.env.APPLE_PRIVATE_KEY?.replace(/\\n/g, '\n');
+  if (!teamId || !keyId || !pem) return null;
+  const b64 = (v: object | Buffer) =>
+    (Buffer.isBuffer(v) ? v : Buffer.from(JSON.stringify(v))).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  const header = b64({ alg: 'ES256', kid: keyId });
+  const payload = b64({ iss: teamId, iat: now, exp: now + 300, aud: 'https://appleid.apple.com', sub: APPLE_CLIENT_ID });
+  const sig = crypto.sign('sha256', Buffer.from(`${header}.${payload}`), { key: pem, dsaEncoding: 'ieee-p1363' });
+  return `${header}.${payload}.${b64(sig)}`;
+}
+
+async function appleForm(path: string, params: Record<string, string>) {
+  const r = await fetch(`https://appleid.apple.com${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(params).toString(),
+    signal: AbortSignal.timeout(10_000),
+  });
+  const text = await r.text();
+  let data: any = {};
+  try { data = text ? JSON.parse(text) : {}; } catch { /* revoke returns empty body */ }
+  return { ok: r.ok, status: r.status, data };
+}
+
+const appleRevokeLimiter = rateLimit({ windowMs: 60_000, max: 5 });
+
+app.post('/api/auth/apple/revoke', appleRevokeLimiter, async (req, res) => {
+  const code = typeof req.body?.authorizationCode === 'string' ? req.body.authorizationCode : '';
+  if (!code || code.length > 512) {
+    return res.status(400).json({ error: true, message: 'authorizationCode required' });
+  }
+  const clientSecret = appleClientSecret();
+  if (!clientSecret) {
+    console.error('[apple-revoke] APPLE_TEAM_ID / APPLE_KEY_ID / APPLE_PRIVATE_KEY not configured');
+    return res.status(503).json({ error: true, message: 'Apple revocation not configured' });
+  }
+  try {
+    const tok = await appleForm('/auth/token', {
+      client_id: APPLE_CLIENT_ID, client_secret: clientSecret,
+      code, grant_type: 'authorization_code',
+    });
+    if (!tok.ok) {
+      console.error('[apple-revoke] token exchange failed:', tok.status, tok.data?.error);
+      return res.status(502).json({ error: true, message: 'Token exchange failed' });
+    }
+    const token = tok.data.refresh_token || tok.data.access_token;
+    const hint = tok.data.refresh_token ? 'refresh_token' : 'access_token';
+    const rev = await appleForm('/auth/revoke', {
+      client_id: APPLE_CLIENT_ID, client_secret: clientSecret,
+      token, token_type_hint: hint,
+    });
+    if (!rev.ok) {
+      console.error('[apple-revoke] revoke failed:', rev.status, rev.data?.error);
+      return res.status(502).json({ error: true, message: 'Revoke failed' });
+    }
+    res.json({ revoked: true });
+  } catch (err: any) {
+    Sentry.captureException(err, { tags: { context: 'apple_revoke' } });
+    console.error('[apple-revoke] Error:', err.message || err);
+    res.status(502).json({ error: true, message: 'Revoke failed' });
+  }
+});
 
 // POST /api/user/auth
 app.post('/api/user/auth', async (req, res) => {

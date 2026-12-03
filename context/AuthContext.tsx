@@ -6,7 +6,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Sentry from '@sentry/react-native';
 import { Platform } from 'react-native';
-import { checkMembership, lookupMember } from '@/services/api';
+import { checkMembership, lookupMember, revokeAppleToken } from '@/services/api';
 import {
   cacheGet,
   cacheSet,
@@ -348,6 +348,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // ─── Delete account ───
   const deleteAccount = useCallback(async () => {
     const appleUserID = user?.appleUserID;
+
+    // Sign in with Apple users: re-authenticate to get a fresh authorization
+    // code, then have the server revoke the user's Apple tokens (TN3194).
+    // Cancelling the Apple prompt cancels the deletion (rethrown as
+    // ERR_REQUEST_CANCELED). A revoke failure is logged but never blocks the
+    // deletion itself.
+    if (appleUserID && Platform.OS === 'ios') {
+      const credential = await AppleAuthentication.signInAsync({ requestedScopes: [] });
+      if (credential.authorizationCode) {
+        try {
+          await revokeAppleToken(credential.authorizationCode);
+        } catch (err) {
+          Sentry.captureException(err, { tags: { context: 'apple_revoke' } });
+        }
+      }
+    }
+
     await Promise.all([
       cacheClear(AUTH_USER_KEY),
       SecureStore.deleteItemAsync('auth_token'),
