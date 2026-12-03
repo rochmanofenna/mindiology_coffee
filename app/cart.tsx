@@ -680,22 +680,24 @@ export default function CartScreen() {
         clearCart();
         setLoading(false);
 
+        // Always land on payment-status first (it polls ESB and shows paid / expired),
+        // so an e-wallet page that fails to open — or a customer who comes back without
+        // paying — never ends up on an empty cart.
+        router.replace({
+          pathname: '/payment-status',
+          params: {
+            orderID: orderId,
+            branchCode: currentBranchCode,
+            queueNum,
+            total: String(total),
+            paymentMethod: paymentMethod || '',
+            qrString,
+            redirectURL: redirectURL || '',
+          },
+        } as any);
         if (redirectURL) {
-          // DANA/OVO — open payment app, callback handles navigation to payment-status
+          // DANA/OVO/ShopeePay/GoPay — hand off to the wallet's payment page
           Linking.openURL(redirectURL).catch(() => {});
-        } else {
-          // QRIS — navigate to payment status screen
-          router.replace({
-            pathname: '/payment-status',
-            params: {
-              orderID: orderId,
-              branchCode: currentBranchCode,
-              queueNum,
-              total: String(total),
-              paymentMethod: paymentMethod || '',
-              qrString,
-            },
-          } as any);
         }
       } else {
         // STAGING MODE: Simulate order

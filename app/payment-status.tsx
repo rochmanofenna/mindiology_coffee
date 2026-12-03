@@ -70,6 +70,7 @@ export default function PaymentStatusScreen() {
     total?: string;
     paymentMethod?: string;
     qrString?: string;
+    redirectURL?: string;
   }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -527,13 +528,24 @@ export default function PaymentStatusScreen() {
     );
   }
 
-  // mode === 'redirect' (DANA/OVO verification)
+  // mode === 'redirect' (DANA/OVO/ShopeePay/GoPay verification)
   return (
     <View style={[s.container, padStyle]}>
       <ActivityIndicator size="large" color={Colors.green} style={{ marginBottom: 24 }} />
       <Text style={s.header}>Memverifikasi Pembayaran</Text>
       <Text style={s.subtitle}>Mohon tunggu, sedang mengecek status pembayaran...</Text>
       {displayAmount ? <Text style={[s.amount, { marginTop: 24 }]}>{displayAmount}</Text> : null}
+      {params.redirectURL ? (
+        // Lets the customer get back to the wallet's payment page if they closed it,
+        // or if it didn't open automatically.
+        <TouchableOpacity
+          style={[s.primaryBtn, { marginTop: 28, alignSelf: 'stretch', backgroundColor: Colors.green }]}
+          onPress={() => Linking.openURL(params.redirectURL!).catch(() => {})}
+          activeOpacity={0.85}
+        >
+          <Text style={s.primaryBtnText}>Buka Halaman Pembayaran</Text>
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 }

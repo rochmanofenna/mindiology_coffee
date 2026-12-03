@@ -395,14 +395,24 @@ function ActiveOrderCard({ order }: { order: Order }) {
       shopeepay: 'shopeeid://',
     };
     const key = Object.keys(fallbacks).find((k) => id.includes(k));
+    const toPaymentStatus = () =>
+      router.push({
+        pathname: '/payment-status',
+        params: {
+          orderID: order.orderId,
+          branchCode: order.branchCode || '',
+          queueNum: order.queueNum || '',
+          total: String(order.total ?? ''),
+          paymentMethod: order.paymentMethodID || '',
+        },
+      } as any);
     if (key) {
-      Linking.openURL(fallbacks[key]).catch(() => {
-        router.push('/cart' as any);
-      });
+      // Wallet app not installed → show this order's payment status instead of an empty cart
+      Linking.openURL(fallbacks[key]).catch(toPaymentStatus);
     } else {
-      router.push('/cart' as any);
+      toPaymentStatus();
     }
-  }, [order.paymentMethodID, router]);
+  }, [order, router]);
 
   const handleReorder = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
