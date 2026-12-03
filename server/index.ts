@@ -753,6 +753,68 @@ app.get('/privacy', (_req, res) => {
   res.type('html').send(PRIVACY_HTML);
 });
 
+// ═══════════════════════════════════════
+// SUPPORT PAGE  (public — App Store "Support URL")
+// ═══════════════════════════════════════
+
+const SUPPORT_HTML = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mindiology — Support</title>
+<style>
+  :root { color-scheme: light; }
+  body { font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         max-width: 720px; margin: 40px auto; padding: 0 24px; color: #222; background: #FDF6EC; }
+  h1 { font-size: 28px; margin-bottom: 4px; color: #1B5E3B; }
+  h2 { font-size: 18px; margin-top: 32px; color: #1B5E3B; }
+  a { color: #1B5E3B; }
+  ul { padding-left: 20px; }
+  li { margin: 6px 0; }
+</style>
+</head>
+<body>
+<h1>Mindiology Support</h1>
+<p>Help for the Mindiology ordering app, published by PT Mindiology Boga Lestari, Jakarta, Indonesia.</p>
+
+<h2>Contact us</h2>
+<p>Email: <a href="mailto:hello@kamarasan.app">hello@kamarasan.app</a><br>
+We usually reply within 1–2 business days. For an order in progress, please include
+your order number or queue number (Nomor Antrian).</p>
+
+<h2>Orders and payments</h2>
+<ul>
+  <li>Your queue number and order status are shown in the app under the Order tab.</li>
+  <li>If you paid but your order doesn't appear at the counter, show your queue number
+      to the cashier or email us with your order number.</li>
+  <li>For "Bayar di Kasir" (pay at cashier), show the QR code from the app at the counter.</li>
+</ul>
+
+<h2>Account</h2>
+<ul>
+  <li>Sign in with Apple, or browse as a guest.</li>
+  <li>To delete your account, open the Profile tab and tap "Hapus Akun".
+      To also request deletion of server-side data, email us.</li>
+</ul>
+
+<h2>Our branches</h2>
+<ul>
+  <li>Mindiology Coffee Emerald (Bintaro)</li>
+  <li>Mindiology Coffee Danareksa</li>
+  <li>Sandwicherie Lakeside</li>
+  <li>Kamarasan Citra Garden</li>
+</ul>
+
+<p><a href="/privacy">Privacy Policy</a></p>
+</body>
+</html>`;
+
+app.get('/support', (_req, res) => {
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.type('html').send(SUPPORT_HTML);
+});
+
 // Convenience redirect if someone hits the root of the middleware domain.
 app.get('/', (_req, res) => res.redirect(302, '/privacy'));
 
