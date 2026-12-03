@@ -641,7 +641,7 @@ export default function OrderScreen() {
     return (
       <View style={styles.container}>
         <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-          <Text style={styles.screenEyebrow}>Kamarasan</Text>
+          <Text style={styles.screenEyebrow}>Mindiology</Text>
           <Text style={styles.screenTitle}>Pesanan</Text>
         </View>
         <View style={styles.authGate}>
@@ -685,7 +685,7 @@ export default function OrderScreen() {
         }
       >
         <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-          <Text style={styles.screenEyebrow}>Kamarasan</Text>
+          <Text style={styles.screenEyebrow}>Mindiology</Text>
           <Text style={styles.screenTitle}>Pesanan</Text>
         </View>
 

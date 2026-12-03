@@ -27,19 +27,6 @@ const BANNER_W = SCREEN_W - 48;
 const BANNER_H = 150;
 const SECTION_COUNT = 8;
 
-// Placeholder promos
-const PROMOS = [
-  { id: '1', title: 'Gratis Kopi Setiap Jumat', subtitle: 'Min. pembelian Rp 50.000', colors: ['#1B4332', '#2D6A4F'] as const },
-  { id: '2', title: 'Diskon 20% Member Baru', subtitle: 'Daftar sekarang & nikmati', colors: ['#5C3D2E', '#8B6B56'] as const },
-  { id: '3', title: 'Beli 2 Gratis 1', subtitle: 'Es tradisional favorit', colors: ['#0E3A24', '#1B5E3B'] as const },
-];
-
-const WEEKLY_PROMOS = [
-  { id: 'w1', title: 'Happy Hour', desc: 'Diskon 30% kopi 14:00-16:00', color: '#2D6A4F' },
-  { id: 'w2', title: 'Family Bundle', desc: '4 nasi + 4 minuman Rp 150.000', color: '#5C3D2E' },
-  { id: 'w3', title: 'Ramadan Special', desc: 'Paket buka puasa Rp 35.000', color: '#1B4332' },
-];
-
 function RecCard({ item, onTap, onAdd }: { item: any; onTap: () => void; onAdd: () => void }) {
   const hasImage = !!item.imageUrl;
   const addScale = useRef(new Animated.Value(1)).current;
@@ -98,12 +85,6 @@ export default function HomeScreen() {
   const rawRecs = allItems.filter(i => i.rec);
   const recs = rawRecs.length > 0 ? rawRecs.slice(0, 8) : allItems.filter(i => i.imageUrl).slice(0, 8);
 
-  // Banner images from menu items
-  const bannerImages = allItems.filter(i => i.imageUrl).slice(0, 3);
-
-  // Weekly promo images
-  const weeklyImages = allItems.filter(i => i.imageUrl);
-
   // Store thumbnails — distinct image per branch
   const storeImages = allItems.filter(i => i.imageUrl);
 
@@ -135,20 +116,6 @@ export default function HomeScreen() {
     await reload();
     setRefreshing(false);
   }, [reload]);
-
-  // Promo carousel
-  const [activePromo, setActivePromo] = useState(0);
-  const activePromoRef = useRef(activePromo);
-  activePromoRef.current = activePromo;
-  const scrollRef = useRef<ScrollView>(null);
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const next = (activePromoRef.current + 1) % PROMOS.length;
-      scrollRef.current?.scrollTo({ x: next * (BANNER_W + 12), animated: true });
-      setActivePromo(next);
-    }, 5000);
-    return () => clearInterval(timer);
-  }, []);
 
   // ---------- Staggered entry animations (P7) ----------
   const sectionOpacities = useRef(
@@ -260,8 +227,6 @@ export default function HomeScreen() {
   const branchDisplayName = STORES.find(s => s.branchCode === currentBranchCode)?.shortName || branch?.branchName || 'Mindiology';
 
   const SECONDARY_ACTIONS = [
-    { icon: 'pricetag-outline' as const, label: 'Voucher', badge: 0, onPress: () => router.push('/menu' as any) },
-    { icon: 'flame-outline' as const, label: 'Daily Special', badge: 0, onPress: () => router.push('/menu' as any) },
     { icon: 'receipt-outline' as const, label: 'Riwayat', badge: activeOrders.length, onPress: () => router.push('/(tabs)/order' as any) },
   ];
 
@@ -289,67 +254,6 @@ export default function HomeScreen() {
               <Ionicons name="barcode-outline" size={22} color={Colors.text} />
             </TouchableOpacity>
           </View>
-        </View>
-      )}
-
-      {/* ====== Section 1: Promo Banner Carousel ====== */}
-      {animSection(1,
-        <View style={styles.bannerWrap}>
-          <ScrollView
-            ref={scrollRef}
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            snapToInterval={BANNER_W + 12}
-            decelerationRate="fast"
-            contentContainerStyle={{ gap: 12, paddingHorizontal: Spacing.xxl }}
-            onMomentumScrollEnd={(e) => {
-              const idx = Math.round(e.nativeEvent.contentOffset.x / (BANNER_W + 12));
-              setActivePromo(idx);
-            }}
-          >
-            {PROMOS.map((promo, idx) => {
-              if (bannerImages.length >= 3) {
-                return (
-                  <View key={promo.id} style={styles.bannerCardOuter}>
-                    <ImageBackground
-                      source={{ uri: bannerImages[idx]?.imageUrl }}
-                      style={styles.bannerCard}
-                      imageStyle={{ borderRadius: 16 }}
-                    >
-                      <LinearGradient
-                        colors={['transparent', 'rgba(0,0,0,0.65)']}
-                        style={styles.bannerOverlay}
-                      >
-                        <Text style={styles.bannerTitle}>{promo.title}</Text>
-                        <Text style={styles.bannerSub}>{promo.subtitle}</Text>
-                      </LinearGradient>
-                      {/* Dots inside banner */}
-                      <View style={styles.dotsInner}>
-                        {PROMOS.map((_, i) => (
-                          <View key={i} style={[styles.dot, activePromo === i ? styles.dotActiveInner : styles.dotInactiveInner]} />
-                        ))}
-                      </View>
-                    </ImageBackground>
-                  </View>
-                );
-              }
-              return (
-                <View key={promo.id} style={styles.bannerCardOuter}>
-                  <LinearGradient colors={[...promo.colors]} style={styles.bannerCard}>
-                    <Text style={styles.bannerTitle}>{promo.title}</Text>
-                    <Text style={styles.bannerSub}>{promo.subtitle}</Text>
-                    {/* Dots inside banner fallback */}
-                    <View style={styles.dotsInner}>
-                      {PROMOS.map((_, i) => (
-                        <View key={i} style={[styles.dot, activePromo === i ? styles.dotActiveInner : styles.dotInactiveInner]} />
-                      ))}
-                    </View>
-                  </LinearGradient>
-                </View>
-              );
-            })}
-          </ScrollView>
         </View>
       )}
 
@@ -465,46 +369,6 @@ export default function HomeScreen() {
               ))}
             </ScrollView>
           )}
-        </View>
-      )}
-
-      {/* ====== Section 6: Promo Minggu Ini ====== */}
-      {animSection(6,
-        <View style={styles.section}>
-          <SectionHeader title="Promo Minggu Ini" />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.recScroll}>
-            {WEEKLY_PROMOS.map((promo, idx) => {
-              const imgIdx = idx === 0 ? 0 : idx === 1 ? 3 : 6;
-              const weeklyImg = weeklyImages[imgIdx]?.imageUrl;
-
-              if (weeklyImg) {
-                return (
-                  <View key={promo.id} style={styles.weeklyCardOuter}>
-                    <ImageBackground
-                      source={{ uri: weeklyImg }}
-                      style={styles.weeklyCard}
-                      imageStyle={{ borderRadius: 14 }}
-                    >
-                      <LinearGradient
-                        colors={['transparent', 'rgba(0,0,0,0.6)']}
-                        style={styles.weeklyOverlay}
-                      >
-                        <Text style={styles.weeklyTitle}>{promo.title}</Text>
-                        <Text style={styles.weeklyDesc}>{promo.desc}</Text>
-                      </LinearGradient>
-                    </ImageBackground>
-                  </View>
-                );
-              }
-
-              return (
-                <View key={promo.id} style={[styles.weeklyCard, { backgroundColor: promo.color }]}>
-                  <Text style={styles.weeklyTitle}>{promo.title}</Text>
-                  <Text style={styles.weeklyDesc}>{promo.desc}</Text>
-                </View>
-              );
-            })}
-          </ScrollView>
         </View>
       )}
 

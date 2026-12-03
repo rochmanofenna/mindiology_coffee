@@ -21,7 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 const { width: SCREEN_W } = Dimensions.get('window');
 const CARD_W = (SCREEN_W - 60) / 2;
 
-const FILTERS = ['Semua', 'Terbaru', 'Reservasi', 'Promo', 'Menu'] as const;
+const FILTERS = ['Semua', 'Terbaru', 'Reservasi', 'Menu'] as const;
 
 export default function ExploreScreen() {
   const insets = useSafeAreaInsets();
@@ -55,37 +55,6 @@ export default function ExploreScreen() {
     return allItems.filter(i => i.imageUrl).slice(0, 6);
   }, [allItems]);
 
-  // --- Promo image helpers ---
-  const drinkImage = useMemo(() => {
-    const drinkCatKey = Object.keys(menu).find(
-      k => k.toLowerCase().includes('drink')
-        || k.toLowerCase().includes('jui')
-        || k.toLowerCase().includes('sof'),
-    );
-    if (drinkCatKey) {
-      const catItems = menu[drinkCatKey]?.items ?? [];
-      const found = catItems.find(i => i.imageUrl);
-      if (found) return found.imageUrl;
-    }
-    return allItems.find(i => i.imageUrl)?.imageUrl ?? '';
-  }, [menu, allItems]);
-
-  const foodImage = useMemo(() => {
-    const foodCatKey = Object.keys(menu).find(
-      k => k.toLowerCase().includes('main')
-        || k.toLowerCase().includes('nasi')
-        || k.toLowerCase().includes('app'),
-    );
-    if (foodCatKey) {
-      const catItems = menu[foodCatKey]?.items ?? [];
-      const found = catItems.find(i => i.imageUrl);
-      if (found) return found.imageUrl;
-    }
-    // fallback: second item with image, or first
-    const withImg = allItems.filter(i => i.imageUrl);
-    return (withImg[1] ?? withImg[0])?.imageUrl ?? '';
-  }, [menu, allItems]);
-
   // --- Filter: Terbaru (last 12 reversed) ---
   const terbaruItems = useMemo(
     () => [...allItems].reverse().slice(0, 12),
@@ -106,12 +75,6 @@ export default function ExploreScreen() {
     }
     setActiveFilter(filter);
   };
-
-  // --- Promo data ---
-  const promos = [
-    { title: 'Happy Hour', desc: 'Diskon 30% kopi 14:00-16:00', image: drinkImage },
-    { title: 'Family Bundle', desc: '4 nasi + 4 minuman Rp 150.000', image: foodImage },
-  ];
 
   // ==================== Render helpers ====================
 
@@ -152,32 +115,6 @@ export default function ExploreScreen() {
         </View>
       </View>
     </PressableCard>
-  );
-
-  const renderPromoCards = () => (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.promoScroll}
-    >
-      {promos.map((p, i) => (
-        <View key={i} style={styles.promoCard}>
-          <ImageBackground
-            source={{ uri: p.image }}
-            style={styles.promoBackground}
-            imageStyle={{ borderRadius: 16 }}
-          >
-            <LinearGradient
-              colors={['transparent', 'rgba(0,0,0,0.65)']}
-              style={styles.promoGradient}
-            >
-              <Text style={styles.promoTitle}>{p.title}</Text>
-              <Text style={styles.promoDesc}>{p.desc}</Text>
-            </LinearGradient>
-          </ImageBackground>
-        </View>
-      ))}
-    </ScrollView>
   );
 
   const renderLocations = () => {
@@ -372,12 +309,6 @@ export default function ExploreScreen() {
                   )}
                 </View>
 
-                {/* Promo Minggu Ini */}
-                <View style={styles.section}>
-                  <SectionHeader title="Promo Minggu Ini" />
-                  {renderPromoCards()}
-                </View>
-
                 {/* Lokasi Kami */}
                 <View style={styles.section}>
                   <SectionHeader title="Lokasi Kami" />
@@ -405,14 +336,6 @@ export default function ExploreScreen() {
                 <View style={styles.grid}>
                   {menuGridItems.map(item => renderItemCard(item))}
                 </View>
-              </View>
-            )}
-
-            {/* ===== Filter: Promo ===== */}
-            {activeFilter === 'Promo' && (
-              <View style={styles.section}>
-                <SectionHeader title="Promo Minggu Ini" />
-                {renderPromoCards()}
               </View>
             )}
 

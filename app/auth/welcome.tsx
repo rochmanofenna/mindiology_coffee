@@ -1,6 +1,7 @@
 // app/auth/welcome.tsx — Welcome Screen
 // Two login paths: Sign in with Apple (primary), Guest (text link).
 // Apple Guideline 4.8: Apple Sign In offered as first-class option.
+import Constants from 'expo-constants';
 import { useState, useEffect } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, Dimensions,
@@ -97,7 +98,7 @@ export default function WelcomeScreen() {
           <Ionicons name="arrow-forward" size={14} color={Colors.textSoft} style={{ marginLeft: 4 }} />
         </TouchableOpacity>
 
-        <Text style={styles.versionText}>Mindiology v1.2.0</Text>
+        <Text style={styles.versionText}>Mindiology v{Constants.expoConfig?.version ?? '1.0.0'}</Text>
       </View>
     </View>
   );

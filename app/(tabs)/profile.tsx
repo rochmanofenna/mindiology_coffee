@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Linking, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
+import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Font, Spacing } from '@/constants/theme';
@@ -63,7 +64,7 @@ export default function ProfileScreen() {
       return;
     }
     if (item.action === 'mailto') {
-      Linking.openURL('mailto:hello@kamarasan.app?subject=Bantuan%20Kamarasan').catch(() => {
+      Linking.openURL('mailto:hello@kamarasan.app?subject=Bantuan%20Mindiology').catch(() => {
         Alert.alert('Bantuan', 'Hubungi kami di hello@kamarasan.app');
       });
       return;
@@ -189,13 +190,13 @@ export default function ProfileScreen() {
         </TouchableOpacity>
       )}
 
-      {/* Logout */}
+      {/* Logout — guests see "Masuk" instead (same handler: clears guest mode, returns to welcome) */}
       <TouchableOpacity style={styles.logoutBtn} activeOpacity={0.7} onPress={handleLogout}>
-        <Ionicons name="log-out-outline" size={18} color={Colors.hibiscus} />
-        <Text style={styles.logoutText}>Keluar</Text>
+        <Ionicons name={user ? 'log-out-outline' : 'log-in-outline'} size={18} color={user ? Colors.hibiscus : Colors.green} />
+        <Text style={[styles.logoutText, !user && { color: Colors.green }]}>{user ? 'Keluar' : 'Masuk'}</Text>
       </TouchableOpacity>
 
-      <Text style={styles.version}>Kamarasan v1.1.0</Text>
+      <Text style={styles.version}>Mindiology v{Constants.expoConfig?.version ?? '1.0.0'}</Text>
       <View style={{ height: 100 }} />
     </ScrollView>
   );

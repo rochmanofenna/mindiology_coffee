@@ -116,7 +116,7 @@ export default function BarcodeScreen() {
       {/* Decorative bottom */}
       <View style={styles.bottomDecor}>
         <View style={styles.decorLine} />
-        <Text style={styles.decorText}>Kamarasan Rewards Member</Text>
+        <Text style={styles.decorText}>Mindiology Member</Text>
         <View style={styles.decorLine} />
       </View>
     </View>
