@@ -21,7 +21,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 const { width: SCREEN_W } = Dimensions.get('window');
 const CARD_W = (SCREEN_W - 60) / 2;
 
-const FILTERS = ['Semua', 'Terbaru', 'Reservasi', 'Menu'] as const;
+// No 'Terbaru' — ESB has no 'new item' flag, so it labelled arbitrary items 'Baru'.
+const FILTERS = ['Semua', 'Menu', 'Reservasi'] as const;
 
 export default function ExploreScreen() {
   const insets = useSafeAreaInsets();
@@ -56,11 +57,6 @@ export default function ExploreScreen() {
   }, [allItems]);
 
   // --- Filter: Terbaru (last 12 reversed) ---
-  const terbaruItems = useMemo(
-    () => [...allItems].reverse().slice(0, 12),
-    [allItems],
-  );
-
   // --- Filter: Menu (all items with images) ---
   const menuGridItems = useMemo(
     () => allItems.filter(i => i.imageUrl),
@@ -346,15 +342,6 @@ export default function ExploreScreen() {
               </View>
             )}
 
-            {/* ===== Filter: Terbaru ===== */}
-            {activeFilter === 'Terbaru' && (
-              <View style={styles.section}>
-                <SectionHeader title="Terbaru" />
-                <View style={styles.grid}>
-                  {terbaruItems.map(item => renderItemCard(item, 'Baru'))}
-                </View>
-              </View>
-            )}
           </>
         )}
       </ScrollView>
