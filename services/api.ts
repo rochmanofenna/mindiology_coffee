@@ -128,8 +128,11 @@ export interface ESBBranchSettings {
   additionalTaxValue: number;
   isOpen: boolean;
   isTemporaryClosed: boolean;
+  /** dayID 1 = Monday … 7 = Sunday, times "HH:MM" in branch local time (WIB) */
+  businessHour?: { dayID: number; startTime: string; endTime: string; isOperatingDay: string }[];
   orderModes: { type: string; visitPurposeID: string; flagShowESBOrder: boolean }[];
   feature: {
+    reservation?: { activeStatus: boolean };
     voucherUsage: boolean;
     pickup: { pickupType: { pickupNow: boolean; pickupLater: boolean } };
   };

@@ -1,9 +1,11 @@
 // app/reservation/index.tsx — Select Branch for Reservation
+import { useEffect, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Font, Spacing } from '@/constants/theme';
 import { STORES } from '@/constants/stores';
+import { getBranchSettings } from '@/services/api';
 import { useReservation } from '@/context/ReservationContext';
 import { PressableCard } from '@/components/PressableCard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,7 +15,20 @@ export default function ReservationSelectBranch() {
   const router = useRouter();
   const { setBranch, reset } = useReservation();
 
-  const dineInBranches = STORES.filter(s => s.supportsDineIn);
+  // ESB decides per branch whether reservations are on (feature.reservation.activeStatus).
+  // Until the settings load, fall back to the static dine-in flag.
+  const [resOn, setResOn] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    let alive = true;
+    STORES.forEach(st => {
+      getBranchSettings(st.branchCode)
+        .then(b => { if (alive) setResOn(prev => ({ ...prev, [st.branchCode]: b?.feature?.reservation?.activeStatus !== false })); })
+        .catch(() => {});
+    });
+    return () => { alive = false; };
+  }, []);
+  const reservable = (s: typeof STORES[0]) => s.supportsDineIn && resOn[s.branchCode] !== false;
+  const dineInBranches = STORES.filter(reservable);
 
   const handleSelect = (store: typeof STORES[0]) => {
     reset();
@@ -56,7 +71,7 @@ export default function ReservationSelectBranch() {
           </PressableCard>
         ))}
 
-        {STORES.filter(s => !s.supportsDineIn).map(store => (
+        {STORES.filter(s => !reservable(s)).map(store => (
           <View key={store.id} style={[styles.branchCard, styles.branchDisabled]}>
             <View style={[styles.branchIcon, { backgroundColor: '#ECE7DC' }]}>
               <Ionicons name="cafe-outline" size={24} color={Colors.brownLight} />

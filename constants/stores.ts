@@ -55,6 +55,18 @@ export const STORES: StoreInfo[] = [
     phone: '',
   },
   {
+    id: 'fortunepadel',
+    name: 'Mindiology Coffee Fortune Padel',
+    shortName: 'Fortune Padel',
+    addr: 'Jl. Fortune District Blok D5/F3 No.18, Tajur, Ciledug, Kota Tangerang',
+    hours: '07:00 – 23:00',
+    lat: -6.2344128,
+    lng: 106.6907585,
+    branchCode: 'MCFP',
+    supportsDineIn: true,
+    phone: '',
+  },
+  {
     id: 'citragarden',
     name: 'Kamarasan Citra Garden',
     shortName: 'Citra Garden',

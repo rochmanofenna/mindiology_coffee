@@ -1,5 +1,6 @@
 // context/BranchContext.tsx
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
+import { AppState } from 'react-native';
 import {
   getBranchSettings, getMenu, transformMenuResponse,
   type ESBBranchSettings, type AppMenuItem, type AppCategory, type AppTabGroup,
@@ -23,6 +24,45 @@ interface BranchState {
   reload: () => Promise<void>;
   setBranchCode: (code: string) => void;
   currentBranchCode: string;
+  /** False when ESB says the branch is closed / temporarily closed, or we're outside business hours (WIB). */
+  isOpen: boolean;
+  /** e.g. "07:00 – 23:00" for today, from ESB businessHour */
+  todayHours: string | null;
+  /** e.g. "Buka pukul 07:00" / "Buka besok pukul 07:00" when closed */
+  opensLabel: string | null;
+  /** Re-fetch branch settings only (open status), e.g. when the cart opens. */
+  refreshOpenStatus: () => Promise<void>;
+}
+
+/** Current day (1 = Mon … 7 = Sun) and HH:MM in WIB (UTC+7), independent of the phone's time zone. */
+function nowWIB(now: number) {
+  const d = new Date(now + 7 * 3600_000);
+  const day = d.getUTCDay() === 0 ? 7 : d.getUTCDay();
+  const hhmm = `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+  return { day, hhmm };
+}
+
+export function computeOpenState(branch: ESBBranchSettings | null, now: number) {
+  if (!branch) return { isOpen: true, todayHours: null as string | null, opensLabel: null as string | null };
+  const hours = branch.businessHour ?? [];
+  const { day, hhmm } = nowWIB(now);
+  const today = hours.find(h => h.dayID === day);
+  const todayOpen = !!today && today.isOperatingDay === 'open';
+  const todayHours = todayOpen ? `${today!.startTime} – ${today!.endTime}` : null;
+  const withinHours = hours.length === 0 ? true : todayOpen && hhmm >= today!.startTime && hhmm < today!.endTime;
+  const isOpen = !branch.isTemporaryClosed && branch.isOpen !== false && withinHours;
+  let opensLabel: string | null = null;
+  if (!isOpen) {
+    if (todayOpen && hhmm < today!.startTime) {
+      opensLabel = `Buka pukul ${today!.startTime} WIB`;
+    } else {
+      for (let i = 1; i <= 7; i++) {
+        const next = hours.find(h => h.dayID === ((day - 1 + i) % 7) + 1 && h.isOperatingDay === 'open');
+        if (next) { opensLabel = `Buka ${i === 1 ? 'besok' : 'lagi'} pukul ${next.startTime} WIB`; break; }
+      }
+    }
+  }
+  return { isOpen, todayHours, opensLabel };
 }
 
 const BranchContext = createContext<BranchState | null>(null);
@@ -144,6 +184,25 @@ export function BranchProvider({ children }: { children: ReactNode }) {
     return methods.length > 0 ? methods : PAYMENT_METHODS;
   })();
 
+  // Open/closed state — re-evaluated every minute and when the app returns to the foreground.
+  const [now, setNow] = useState(Date.now());
+  const refreshOpenStatus = useCallback(async () => {
+    const code = branchCodeRef.current;
+    try {
+      const fresh = await getBranchSettings(code);
+      if (branchCodeRef.current === code) setBranch(fresh);
+      setNow(Date.now());
+    } catch { /* keep last known */ }
+  }, []);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000);
+    const sub = AppState.addEventListener('change', st => {
+      if (st === 'active') { setNow(Date.now()); refreshOpenStatus().catch(() => {}); }
+    });
+    return () => { clearInterval(t); sub.remove(); };
+  }, []);
+  const { isOpen, todayHours, opensLabel } = computeOpenState(branch, now);
+
   // Current menu visit purpose ID — derived from branch settings, falls back if missing.
   const visitPurposeID =
     getVisitPurposeID(branch, 'takeAway') ??
@@ -161,6 +220,7 @@ export function BranchProvider({ children }: { children: ReactNode }) {
       reload: load,
       setBranchCode: setBranchCodeState,
       currentBranchCode: branchCode,
+      isOpen, todayHours, opensLabel, refreshOpenStatus,
     }}>
       {children}
     </BranchContext.Provider>

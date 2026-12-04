@@ -76,7 +76,7 @@ export default function HomeScreen() {
   const { user, updateName } = useAuth();
   const { activeOrders } = useOrder();
   const { quickAdd } = useCart();
-  const { loading, error, allItems, branch, menu, tabGroups, reload, setBranchCode, currentBranchCode } = useBranch();
+  const { loading, error, allItems, branch, menu, tabGroups, reload, setBranchCode, currentBranchCode, isOpen, todayHours, opensLabel } = useBranch();
 
   // Chef picks, falling back to items that have photos
   const rawRecs = allItems.filter(i => i.rec);
@@ -195,12 +195,16 @@ export default function HomeScreen() {
           <View style={{ flex: 1 }}>
             <Text style={styles.branchLabel}>Ambil di</Text>
             <Text style={styles.branchName}>{branchDisplayName}</Text>
-            {store?.hours ? <Text style={styles.branchHours}>{store.hours} WIB</Text> : null}
+            {!isOpen ? (
+              <Text style={[styles.branchHours, { color: Colors.hibiscus }]}>Tutup{opensLabel ? ` · ${opensLabel}` : ''}</Text>
+            ) : (todayHours || store?.hours) ? (
+              <Text style={styles.branchHours}>Buka · {todayHours || store?.hours} WIB</Text>
+            ) : null}
           </View>
           <Ionicons name="chevron-forward" size={18} color={Colors.textSoft} />
         </TouchableOpacity>
         <TouchableOpacity style={styles.orderBtn} onPress={tap(() => router.push('/menu' as any))} activeOpacity={0.85}>
-          <Text style={styles.orderBtnText}>Pesan Sekarang</Text>
+          <Text style={styles.orderBtnText}>{isOpen ? 'Pesan Sekarang' : 'Lihat Menu'}</Text>
           <Ionicons name="arrow-forward" size={18} color="#fff" />
         </TouchableOpacity>
       </View>

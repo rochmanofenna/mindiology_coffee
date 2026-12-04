@@ -173,7 +173,9 @@ export default function CartScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { cart, updateQty, removeItem, clearCart, subtotal, subtotalRupiah } = useCart();
-  const { taxRate, serviceRate, branch: branchData, currentBranchCode, paymentMethods: branchPaymentMethods } = useBranch();
+  const { taxRate, serviceRate, branch: branchData, currentBranchCode, paymentMethods: branchPaymentMethods, isOpen: branchOpen, opensLabel, refreshOpenStatus } = useBranch();
+  // Fresh open/closed status every time the cart opens — ESB refuses orders when the branch is closed.
+  useEffect(() => { refreshOpenStatus().catch(() => {}); }, [refreshOpenStatus]);
   const { addActiveOrder } = useOrder();
 
   const [orderMode, setOrderMode] = useState<OrderMode>('takeAway');
@@ -882,7 +884,7 @@ export default function CartScreen() {
   }
 
   // Determine if checkout should be disabled
-  const checkoutDisabled = cart.length === 0 || loading || cooldownSeconds > 0 || (!paymentMethod && availablePayments.length > 0) || (orderMode === 'dineIn' && !tableNumber.trim()) || (orderMode === 'delivery' && (!deliveryChecked || !!deliveryError));
+  const checkoutDisabled = cart.length === 0 || !branchOpen || loading || cooldownSeconds > 0 || (!paymentMethod && availablePayments.length > 0) || (orderMode === 'dineIn' && !tableNumber.trim()) || (orderMode === 'delivery' && (!deliveryChecked || !!deliveryError));
 
   // Main cart view ---------------------------------------------------------
   return (
@@ -907,6 +909,16 @@ export default function CartScreen() {
             <Text style={styles.clearText}>Hapus Semua</Text>
           </TouchableOpacity>
         </View>
+
+        {/* ---- Branch closed notice ---- */}
+        {!branchOpen && (
+          <View style={styles.closedBanner}>
+            <Ionicons name="time-outline" size={18} color={Colors.greenDeep} />
+            <Text style={styles.closedBannerText}>
+              Cabang ini sedang tutup, jadi pesanan belum bisa dikirim.{opensLabel ? ` ${opensLabel}.` : ''}
+            </Text>
+          </View>
+        )}
 
         {/* ---- Order Mode Selector — only modes this branch actually supports ---- */}
         <View style={styles.modeRow}>
@@ -1227,7 +1239,7 @@ export default function CartScreen() {
             ]}
           >
             <Text style={styles.checkoutBtnText}>
-              {loading ? 'Memproses...' : cooldownSeconds > 0 ? `Tunggu ${cooldownSeconds}s...` : `Pesan Sekarang \u2014 ${fmtPrice(total)}`}
+              {!branchOpen ? 'Cabang Sedang Tutup' : loading ? 'Memproses...' : cooldownSeconds > 0 ? `Tunggu ${cooldownSeconds}s...` : `Pesan Sekarang \u2014 ${fmtPrice(total)}`}
             </Text>
           </LinearGradient>
         </TouchableOpacity>
@@ -1254,6 +1266,23 @@ export default function CartScreen() {
 // Styles — Main Cart
 // ---------------------------------------------------------------------------
 const styles = StyleSheet.create({
+  closedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginHorizontal: Spacing.xl,
+    marginBottom: Spacing.md,
+    padding: 14,
+    borderRadius: 14,
+    backgroundColor: '#FBEFD8',
+  },
+  closedBannerText: {
+    flex: 1,
+    fontFamily: Font.medium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Colors.text,
+  },
   root: {
     flex: 1,
     backgroundColor: Colors.cream,
