@@ -177,13 +177,16 @@ export default function HomeScreen() {
           <Image source={require('../../assets/icon.png')} style={styles.headerIcon} />
           <Text style={styles.brandTitle}>Mindiology</Text>
         </View>
-        <TouchableOpacity
-          style={styles.roundBtn}
-          onPress={tap(() => router.push('/barcode' as any))}
-          accessibilityLabel="Barcode member"
-        >
-          <Ionicons name="barcode-outline" size={20} color={Colors.green} />
-        </TouchableOpacity>
+        {/* Member barcode only for accounts actually linked to ESB membership */}
+        {user?.esbLinked ? (
+          <TouchableOpacity
+            style={styles.roundBtn}
+            onPress={tap(() => router.push('/barcode' as any))}
+            accessibilityLabel="Barcode member"
+          >
+            <Ionicons name="barcode-outline" size={20} color={Colors.green} />
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       {/* ── Where you're ordering from ── */}
@@ -283,13 +286,15 @@ export default function HomeScreen() {
             <Text style={styles.moreSub}>Pesan meja</Text>
             </PressableCard>
           </View>
-          <View style={{ flex: 1 }}>
-            <PressableCard style={styles.moreCard} onPress={() => router.push('/barcode' as any)} haptic>
-            <Ionicons name="star-outline" size={22} color={Colors.green} />
-            <Text style={styles.moreTitle}>Member</Text>
-            <Text style={styles.moreSub}>Poin & barcode</Text>
-            </PressableCard>
-          </View>
+          {user?.esbLinked ? (
+            <View style={{ flex: 1 }}>
+              <PressableCard style={styles.moreCard} onPress={() => router.push('/barcode' as any)} haptic>
+              <Ionicons name="star-outline" size={22} color={Colors.green} />
+              <Text style={styles.moreTitle}>Member</Text>
+              <Text style={styles.moreSub}>Poin & barcode</Text>
+              </PressableCard>
+            </View>
+          ) : null}
         </View>
       </Animated.View>
 

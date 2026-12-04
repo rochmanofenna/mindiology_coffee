@@ -4,7 +4,7 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Linking, Alert } 
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import * as WebBrowser from 'expo-web-browser';
-import { PRIVACY_POLICY_URL } from '@/constants/config';
+import { PRIVACY_POLICY_URL, SUPPORT_URL, CONFIG } from '@/constants/config';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Font, Spacing } from '@/constants/theme';
@@ -14,15 +14,15 @@ import { useOrder } from '@/context/OrderContext';
 import { STORES } from '@/constants/stores';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-type SettingItem = { label: string; icon: keyof typeof Ionicons.glyphMap; route?: string; action?: 'mailto' | 'privacy'; key?: string };
+type SettingItem = { label: string; icon: keyof typeof Ionicons.glyphMap; route?: string; action?: 'support' | 'privacy'; key?: string };
 
 const SETTINGS: SettingItem[] = [
   { label: 'Barcode Member', icon: 'barcode-outline', route: '/barcode', key: 'barcode' },
   { label: 'Riwayat Pesanan', icon: 'receipt-outline', route: '/(tabs)/order' },
-  { label: 'Reservasi Saya', icon: 'calendar-outline', route: '/reservation' },
+  { label: 'Reservasi', icon: 'calendar-outline', route: '/reservation' },
   { label: 'Metode Pembayaran', icon: 'card-outline', route: '/payment-methods' },
-  { label: 'Lokasi Tersimpan', icon: 'location-outline', route: '/saved-locations' },
-  { label: 'Bantuan', icon: 'help-circle-outline', action: 'mailto' },
+  { label: 'Lokasi Tersimpan', icon: 'location-outline', route: '/saved-locations', key: 'locations' },
+  { label: 'Bantuan', icon: 'help-circle-outline', action: 'support' },
   { label: 'Kebijakan Privasi', icon: 'shield-checkmark-outline', action: 'privacy' },
 ];
 
@@ -71,10 +71,11 @@ export default function ProfileScreen() {
       WebBrowser.openBrowserAsync(PRIVACY_POLICY_URL).catch(() => Linking.openURL(PRIVACY_POLICY_URL).catch(() => {}));
       return;
     }
-    if (item.action === 'mailto') {
-      Linking.openURL('mailto:hello@kamarasan.app?subject=Bantuan%20Mindiology').catch(() => {
+    if (item.action === 'support') {
+      // In-app support page (works without a configured Mail account)
+      WebBrowser.openBrowserAsync(SUPPORT_URL).catch(() => Linking.openURL(SUPPORT_URL).catch(() => {
         Alert.alert('Bantuan', 'Hubungi kami di hello@kamarasan.app');
-      });
+      }));
       return;
     }
     if (item.route) {
@@ -131,6 +132,7 @@ export default function ProfileScreen() {
         <Text style={styles.name}>{user?.name || 'Tamu'}</Text>
         <Text style={styles.memberSince}>{user?.memberCode ? `Member ${user.memberCode}` : user?.phone ? `+${user.phone}` : user ? 'Masuk dengan Apple' : 'Belum login'}</Text>
 
+        {user?.esbLinked ? (
         <View style={styles.statRow}>
           <View style={styles.stat}>
             <Text style={styles.statNum}>{points}</Text>
@@ -147,11 +149,15 @@ export default function ProfileScreen() {
             <Text style={styles.statLabel}>PESANAN</Text>
           </View>
         </View>
+        ) : null}
       </View>
 
       {/* Settings */}
       <View style={styles.settingsList}>
-        {SETTINGS.map((item, i) => (
+        {SETTINGS.filter(item =>
+          (item.key !== 'barcode' || !!user?.esbLinked) &&            // membership needs an ESB-linked account
+          (item.key !== 'locations' || !!CONFIG.GOOGLE_PLACES_API_KEY), // saved addresses only matter for delivery
+        ).map((item, i) => (
           <TouchableOpacity key={i} style={styles.settingRow} activeOpacity={0.6} onPress={() => handleSettingPress(item)}>
             <View style={styles.settingIconWrap}>
               <Ionicons name={item.icon as any} size={20} color={Colors.green} />
