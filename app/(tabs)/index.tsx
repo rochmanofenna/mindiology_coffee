@@ -6,6 +6,7 @@ import {
   Animated, RefreshControl, Modal, TextInput,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { CONFIG } from '@/constants/config';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Colors, Font, fmtPrice } from '@/constants/theme';
@@ -278,14 +279,15 @@ export default function HomeScreen() {
         </View>
 
         {/* ── More ── */}
+        {(CONFIG.RESERVATIONS_ENABLED || user?.esbLinked) && (
         <View style={styles.moreRow}>
-          <View style={{ flex: 1 }}>
+          {CONFIG.RESERVATIONS_ENABLED && (<View style={{ flex: 1 }}>
             <PressableCard style={styles.moreCard} onPress={() => router.push('/reservation' as any)} haptic>
             <Ionicons name="calendar-outline" size={22} color={Colors.green} />
             <Text style={styles.moreTitle}>Reservasi</Text>
             <Text style={styles.moreSub}>Pesan meja</Text>
             </PressableCard>
-          </View>
+          </View>)}
           {user?.esbLinked ? (
             <View style={{ flex: 1 }}>
               <PressableCard style={styles.moreCard} onPress={() => router.push('/barcode' as any)} haptic>
@@ -296,6 +298,7 @@ export default function HomeScreen() {
             </View>
           ) : null}
         </View>
+        )}
       </Animated.View>
 
       {/* Branch bottom sheet */}

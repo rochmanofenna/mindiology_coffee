@@ -132,6 +132,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** A cart line missing a required package choice (e.g. saved before the picker existed). */
+export function missingChoice(item: Pick<CartItem, 'packages' | 'selectedPackages'>) {
+  return (item.packages ?? []).some(g =>
+    g.min > 0 && (item.selectedPackages ?? []).filter(p => p.groupId === g.groupId).length < g.min);
+}
+
 /** Price of one unit including extras and package surcharges (thousands). */
 export function unitPrice(item: Pick<CartItem, 'price' | 'selectedExtras' | 'selectedPackages'>) {
   return item.price

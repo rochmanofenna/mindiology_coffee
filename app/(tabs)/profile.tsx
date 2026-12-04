@@ -19,7 +19,7 @@ type SettingItem = { label: string; icon: keyof typeof Ionicons.glyphMap; route?
 const SETTINGS: SettingItem[] = [
   { label: 'Barcode Member', icon: 'barcode-outline', route: '/barcode', key: 'barcode' },
   { label: 'Riwayat Pesanan', icon: 'receipt-outline', route: '/(tabs)/order' },
-  { label: 'Reservasi', icon: 'calendar-outline', route: '/reservation' },
+  { label: 'Reservasi', icon: 'calendar-outline', route: '/reservation', key: 'reservation' },
   { label: 'Metode Pembayaran', icon: 'card-outline', route: '/payment-methods' },
   { label: 'Lokasi Tersimpan', icon: 'location-outline', route: '/saved-locations', key: 'locations' },
   { label: 'Bantuan', icon: 'help-circle-outline', action: 'support' },
@@ -156,7 +156,8 @@ export default function ProfileScreen() {
       <View style={styles.settingsList}>
         {SETTINGS.filter(item =>
           (item.key !== 'barcode' || !!user?.esbLinked) &&            // membership needs an ESB-linked account
-          (item.key !== 'locations' || !!CONFIG.GOOGLE_PLACES_API_KEY), // saved addresses only matter for delivery
+          (item.key !== 'locations' || !!CONFIG.GOOGLE_PLACES_API_KEY) && // saved addresses only matter for delivery
+          (item.key !== 'reservation' || CONFIG.RESERVATIONS_ENABLED),
         ).map((item, i) => (
           <TouchableOpacity key={i} style={styles.settingRow} activeOpacity={0.6} onPress={() => handleSettingPress(item)}>
             <View style={styles.settingIconWrap}>

@@ -14,15 +14,16 @@ function getNext14Days(): { date: string; dayName: string; dayNum: number; month
   const days = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   const result = [];
-  const today = new Date();
+  // Dates are the branch's dates (WIB, UTC+7), not the phone's — a phone in another
+  // time zone (e.g. App Review in California) would otherwise be a day behind.
+  const wibToday = new Date(Date.now() + 7 * 3600_000);
   for (let i = 0; i < 14; i++) {
-    const d = new Date(today);
-    d.setDate(today.getDate() + i);
+    const d = new Date(Date.UTC(wibToday.getUTCFullYear(), wibToday.getUTCMonth(), wibToday.getUTCDate() + i));
     result.push({
-      date: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
-      dayName: days[d.getDay()],
-      dayNum: d.getDate(),
-      monthShort: months[d.getMonth()],
+      date: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`,
+      dayName: days[d.getUTCDay()],
+      dayNum: d.getUTCDate(),
+      monthShort: months[d.getUTCMonth()],
       isToday: i === 0,
     });
   }
@@ -71,14 +72,16 @@ export default function SelectTimeScreen() {
     getReservationTimes(selectedBranch.branchCode, selectedDate)
       .then(result => {
         if (cancelled) return;
-        // Try to extract time slots from ESB response (shape may vary)
-        const slots = result.data?.times || result.times || result.data || [];
-        if (Array.isArray(slots) && slots.length > 0) {
-          // Slots might be strings like "10:00" or objects like { time: "10:00", available: true }
-          const mapped = slots.map((s: any) => typeof s === 'string' ? s : s.time || s.timeSlot || '');
+        // ESB: { reservationTime: [{ time: "21:30", available: true }, ...] } — already
+        // excludes past times for today. An empty list means no slots, not "use fallback".
+        const slots = result.reservationTime ?? result.data?.reservationTime ?? result.data?.times ?? result.times;
+        if (Array.isArray(slots)) {
+          const mapped = slots
+            .filter((s: any) => typeof s === 'string' || s.available !== false)
+            .map((s: any) => typeof s === 'string' ? s : s.time || s.timeSlot || '');
           setApiSlots(mapped.filter(Boolean));
         } else {
-          setApiSlots(null); // fall back to client-side
+          setApiSlots(null); // unknown shape — fall back to client-side
         }
       })
       .catch(() => {
@@ -95,7 +98,14 @@ export default function SelectTimeScreen() {
   }, [selectedDate, selectedBranch]);
 
   // Use API slots when available, fallback to client-side
-  const timeSlots = apiSlots || (selectedBranch ? generateFallbackSlots(selectedBranch.hours) : []);
+  const nowWibHHMM = (() => { const d = new Date(Date.now() + 7 * 3600_000); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; })();
+  const timeSlots = apiSlots || (selectedBranch
+    ? generateFallbackSlots(selectedBranch.hours).filter(t => selectedDate !== dates[0]?.date || t > nowWibHHMM)
+    : []);
+  // Drop a previously picked time that isn't offered for the newly selected date
+  useEffect(() => {
+    if (selectedTime && !slotsLoading && !timeSlots.includes(selectedTime)) setTime('');
+  }, [timeSlots.join(','), slotsLoading]);
 
   const canProceed = selectedDate && selectedTime && partySize > 0;
 

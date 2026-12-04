@@ -5,6 +5,7 @@ import {
   StyleSheet, Image, ImageBackground, Dimensions, RefreshControl, Linking,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { CONFIG } from '@/constants/config';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
@@ -22,7 +23,7 @@ const { width: SCREEN_W } = Dimensions.get('window');
 const CARD_W = (SCREEN_W - 60) / 2;
 
 // No 'Terbaru' — ESB has no 'new item' flag, so it labelled arbitrary items 'Baru'.
-const FILTERS = ['Semua', 'Menu', 'Reservasi'] as const;
+const FILTERS = (CONFIG.RESERVATIONS_ENABLED ? ['Semua', 'Menu', 'Reservasi'] : ['Semua', 'Menu']) as readonly string[];
 
 export default function ExploreScreen() {
   const insets = useSafeAreaInsets();

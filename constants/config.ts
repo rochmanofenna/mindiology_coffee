@@ -29,6 +29,12 @@ export const CONFIG = {
 
   // Flip to true when ESB order submission is unblocked
   REAL_ORDERS_ENABLED: true,
+  /**
+   * Table reservations. OFF for 1.0: the app's payload never matched ESB's
+   * /qsv1/reservation/transaction schema (ESB wants `pax`, likely name/phone too),
+   * so every booking failed. Re-enable once ESB confirms the payload.
+   */
+  RESERVATIONS_ENABLED: false,
 
   // Simulated order delay in ms (staging only)
   SIMULATED_ORDER_DELAY: 1500,

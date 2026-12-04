@@ -63,6 +63,13 @@ export default function ItemDetailScreen() {
   }, 0);
 
   const packageGroups = item.packages ?? [];
+  // ESB group names are raw POS labels ("Option", "PILIHAN", "ADDITIONAL", or the bundle's own name).
+  const groupLabel = (g: { groupName: string; max: number }) => {
+    const n = g.groupName.trim().toLowerCase();
+    if (n === item.name.trim().toLowerCase()) return 'Isi Paket';
+    if (['option', 'options', 'pilihan', 'additional', 'opsi'].includes(n)) return 'Pilihan';
+    return titleCase(g.groupName);
+  };
   const packagesTotal = packageGroups.reduce((sum, g) =>
     sum + g.options.filter(o => (picked[g.groupId] ?? []).includes(o.id)).reduce((t, o) => t + o.price, 0), 0);
   const missingGroup = packageGroups.find(g => (picked[g.groupId] ?? []).length < g.min);
@@ -247,7 +254,7 @@ export default function ItemDetailScreen() {
             return (
               <View key={group.groupId} style={styles.extrasSection}>
                 <View style={styles.pkgHeader}>
-                  <Text style={styles.sectionTitle}>{titleCase(group.groupName)}</Text>
+                  <Text style={styles.sectionTitle}>{groupLabel(group)}</Text>
                   <Text style={[styles.pkgHint, group.min > 0 && sel.length < group.min && styles.pkgHintRequired]}>{hint}</Text>
                 </View>
                 {group.options.map(opt => {
@@ -392,7 +399,7 @@ export default function ItemDetailScreen() {
             ) : item.soldOut ? (
               <Text style={styles.addBtnText}>Stok Habis</Text>
             ) : missingGroup ? (
-              <Text style={styles.addBtnText}>Pilih {titleCase(missingGroup.groupName)} dulu</Text>
+              <Text style={styles.addBtnText}>Pilih {groupLabel(missingGroup).toLowerCase()} dulu</Text>
             ) : (
               <Text style={styles.addBtnText}>
                 Tambah ke Keranjang — {fmtPrice(total)}

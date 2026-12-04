@@ -87,25 +87,17 @@ export default function ConfirmReservation() {
     setError(null);
 
     try {
-      let reservationId = '';
-      let esbFailed = false;
-      try {
-        const result = await createReservation(selectedBranch.branchCode, {
-          reservationDate: selectedDate,
-          reservationTime: selectedTime,
-          totalGuest: partySize,
-          notes: notes || '',
-        });
-        reservationId = result.reservationCode || result.data?.reservationCode || result.id || '';
-      } catch {
-        esbFailed = true;
-        reservationId = `RSV-${Math.floor(Math.random() * 900000 + 100000)}`;
-      }
-
-      if (esbFailed) {
-        // Warn user that ESB didn't confirm — reservation may not be registered
-        setError('Reservasi tersimpan secara lokal. Hubungi outlet untuk konfirmasi.');
-      }
+      // Never show a confirmation ESB didn't give us — a made-up code sends the
+      // customer to a table that was never booked.
+      const result = await createReservation(selectedBranch.branchCode, {
+        reservationDate: selectedDate,
+        reservationTime: selectedTime,
+        pax: partySize,
+        totalGuest: partySize,
+        notes: notes || '',
+      });
+      const reservationId = result.reservationCode || result.data?.reservationCode || result.id || '';
+      if (!reservationId) throw new Error('Reservasi belum berhasil. Silakan coba lagi atau hubungi outlet.');
 
       const reservation: Reservation = {
         id: reservationId,
@@ -124,7 +116,7 @@ export default function ConfirmReservation() {
       setSuccess(true);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (e: any) {
-      setError(e.message || 'Gagal membuat reservasi');
+      setError('Reservasi belum berhasil. Silakan coba lagi atau hubungi outlet.');
     } finally {
       setLoading(false);
     }

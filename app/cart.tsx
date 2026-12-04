@@ -25,7 +25,7 @@ import { CONFIG } from '@/constants/config';
 import { titleCase } from '@/utils/formatting';
 import type { PaymentMethod } from '@/constants/payments';
 import { useBranch } from '@/context/BranchContext';
-import { useCart, unitPrice, type CartItem } from '@/context/CartContext';
+import { useCart, unitPrice, missingChoice, type CartItem } from '@/context/CartContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/AuthContext';
 import { saveOrder, calculateTotal, getPromotions, checkItems, validatePromoPayment, checkDeliveryDistance, getCourierCost, createCashierOrder } from '@/services/api';
@@ -173,7 +173,10 @@ export default function CartScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { cart, updateQty, removeItem, clearCart, subtotal, subtotalRupiah } = useCart();
-  const { taxRate, serviceRate, branch: branchData, currentBranchCode, paymentMethods: branchPaymentMethods, isOpen: branchOpen, opensLabel, refreshOpenStatus } = useBranch();
+  const { taxRate, serviceRate, branch: branchData, currentBranchCode, paymentMethods: branchPaymentMethods, isOpen: branchOpen, opensLabel, refreshOpenStatus, allItems } = useBranch();
+  // Check required choices against the live menu — carts saved before the picker existed have no `packages`.
+  const lineMissingChoice = (item: CartItem) =>
+    missingChoice({ packages: allItems.find(a => a.id === item.id)?.packages ?? item.packages, selectedPackages: item.selectedPackages });
   // Fresh open/closed status every time the cart opens — ESB refuses orders when the branch is closed.
   useEffect(() => { refreshOpenStatus().catch(() => {}); }, [refreshOpenStatus]);
   const { addActiveOrder } = useOrder();
@@ -884,7 +887,8 @@ export default function CartScreen() {
   }
 
   // Determine if checkout should be disabled
-  const checkoutDisabled = cart.length === 0 || !branchOpen || loading || cooldownSeconds > 0 || (!paymentMethod && availablePayments.length > 0) || (orderMode === 'dineIn' && !tableNumber.trim()) || (orderMode === 'delivery' && (!deliveryChecked || !!deliveryError));
+  const hasMissingChoice = cart.some(lineMissingChoice);
+  const checkoutDisabled = cart.length === 0 || !branchOpen || hasMissingChoice || loading || cooldownSeconds > 0 || (!paymentMethod && availablePayments.length > 0) || (orderMode === 'dineIn' && !tableNumber.trim()) || (orderMode === 'delivery' && (!deliveryChecked || !!deliveryError));
 
   // Main cart view ---------------------------------------------------------
   return (
@@ -1065,6 +1069,13 @@ export default function CartScreen() {
                     {[...(item.selectedPackages ?? []), ...(item.selectedExtras ?? [])].map(e => titleCase(e.name)).join(', ')}
                   </Text>
                 )}
+                {lineMissingChoice(item) ? (
+                  <TouchableOpacity onPress={() => { removeItem(i); router.push(`/item/${item.id}` as any); }}>
+                    <Text style={[styles.cardNotes, { color: Colors.hibiscus, fontStyle: 'normal' }]}>
+                      Pilihan belum dipilih · ketuk untuk memilih
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
                 {item.notes ? (
                   <Text style={[styles.cardNotes, { fontStyle: 'italic' }]} numberOfLines={1}>
                     {item.notes}
@@ -1239,7 +1250,7 @@ export default function CartScreen() {
             ]}
           >
             <Text style={styles.checkoutBtnText}>
-              {!branchOpen ? 'Cabang Sedang Tutup' : loading ? 'Memproses...' : cooldownSeconds > 0 ? `Tunggu ${cooldownSeconds}s...` : `Pesan Sekarang \u2014 ${fmtPrice(total)}`}
+              {!branchOpen ? 'Cabang Sedang Tutup' : hasMissingChoice ? 'Lengkapi pilihan menu' : loading ? 'Memproses...' : cooldownSeconds > 0 ? `Tunggu ${cooldownSeconds}s...` : `Pesan Sekarang \u2014 ${fmtPrice(total)}`}
             </Text>
           </LinearGradient>
         </TouchableOpacity>
