@@ -132,6 +132,26 @@ export default function ItemDetailScreen() {
         <Text style={styles.toastText}>Ditambahkan ke keranjang</Text>
       </Animated.View>
 
+      {/* Floating nav buttons — outside the ScrollView so they always sit on top */}
+      <View style={styles.navRow}>
+        <TouchableOpacity
+          style={styles.navBtn}
+          onPress={() => router.back()}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="chevron-back" size={22} color="#fff" />
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.navBtn} activeOpacity={0.7} onPress={async () => {
+          try {
+            await Share.share({
+              message: `Coba ${titleCase(item.name)} di Mindiology! ${fmtPrice(item.price)}`,
+            });
+          } catch {}
+        }}>
+          <Ionicons name="share-outline" size={20} color="#fff" />
+        </TouchableOpacity>
+      </View>
+
       <ScrollView
         showsVerticalScrollIndicator={false}
         bounces={false}
@@ -153,26 +173,6 @@ export default function ItemDetailScreen() {
             <Ionicons name="restaurant-outline" size={72} color={Colors.goldLight} />
           </View>
         )}
-
-        {/* Floating nav buttons */}
-        <View style={styles.navRow}>
-          <TouchableOpacity
-            style={styles.navBtn}
-            onPress={() => router.back()}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="chevron-back" size={22} color="#fff" />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.navBtn} activeOpacity={0.7} onPress={async () => {
-            try {
-              await Share.share({
-                message: `Coba ${titleCase(item.name)} di Mindiology! ${fmtPrice(item.price)}`,
-              });
-            } catch {}
-          }}>
-            <Ionicons name="share-outline" size={20} color="#fff" />
-          </TouchableOpacity>
-        </View>
 
         {/* Content Card */}
         <View style={styles.contentCard}>
@@ -398,7 +398,7 @@ const styles = StyleSheet.create({
   // Nav buttons (overlaid on hero)
   navRow: {
     position: 'absolute',
-    top: 52,
+    top: 16, // presented as a modal sheet — no status bar above it
     left: 16,
     right: 16,
     flexDirection: 'row',

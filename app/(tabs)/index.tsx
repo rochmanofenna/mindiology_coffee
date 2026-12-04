@@ -12,7 +12,7 @@ import { Colors, Font, fmtPrice } from '@/constants/theme';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { useBranch } from '@/context/BranchContext';
-import { useOrder, OrderStatus } from '@/context/OrderContext';
+import { isCashierOrder, useOrder, OrderStatus } from '@/context/OrderContext';
 import { STORES } from '@/constants/stores';
 import { PressableCard } from '@/components/PressableCard';
 import { BranchBottomSheet } from '@/components/BranchBottomSheet';
@@ -93,7 +93,10 @@ export default function HomeScreen() {
 
   // Most recent order that is still in progress
   const liveOrder = activeOrders.find(o => LIVE_STATUS[o.status]);
-  const live = liveOrder ? LIVE_STATUS[liveOrder.status] : undefined;
+  const live = !liveOrder ? undefined
+    : isCashierOrder(liveOrder) && liveOrder.status === 'received'
+      ? { label: 'Tunjukkan QR ke kasir', step: 0 } // not on the POS until the cashier scans it
+      : LIVE_STATUS[liveOrder.status];
 
   const store = STORES.find(s => s.branchCode === currentBranchCode);
   const branchDisplayName = store?.shortName || branch?.branchName || 'Mindiology';

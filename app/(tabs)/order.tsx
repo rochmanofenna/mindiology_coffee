@@ -30,7 +30,8 @@ import * as Haptics from 'expo-haptics';
 import { Colors, Font, Spacing, Radius, Shadow, fmtPrice } from '@/constants/theme';
 import { useBranch } from '@/context/BranchContext';
 import { getBranchPhoneDigits } from '@/constants/stores';
-import { useOrder, type Order, type OrderStatus } from '@/context/OrderContext';
+import { useOrder, isCashierOrder, type Order, type OrderStatus } from '@/context/OrderContext';
+import { setPendingCashierQr } from '../payment-status';
 import { useAuth } from '@/context/AuthContext';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -286,6 +287,35 @@ function StatusStepper({ status, dim = false }: { status: OrderStatus; dim?: boo
 
 /* ── Waiting-for-payment banner ───────────────────────────────────────── */
 
+function CashierPendingBanner({ onShowQr, onDismiss }: { onShowQr?: () => void; onDismiss?: () => void }) {
+  return (
+    <View style={styles.waitingBanner}>
+      <View style={styles.waitingIconWrap}>
+        <PaymentWaitAnimated size={20} color={Colors.green} strokeWidth={1.8} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.waitingTitle}>Tunjukkan QR ke Kasir</Text>
+        <Text style={styles.waitingSubtitle}>
+          Pesananmu baru dikirim ke dapur setelah kasir scan QR ini dan kamu membayar di kasir.
+        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
+          {onShowQr && (
+            <TouchableOpacity activeOpacity={0.8} style={styles.waitingAction} onPress={onShowQr}>
+              <Text style={styles.waitingActionText}>Tampilkan QR</Text>
+              <ArrowRight size={13} color={Colors.green} strokeWidth={2} />
+            </TouchableOpacity>
+          )}
+          {onDismiss && (
+            <TouchableOpacity activeOpacity={0.8} style={styles.waitingAction} onPress={onDismiss}>
+              <Text style={[styles.waitingActionText, { color: Dark.textSecondary }]}>Sudah dibayar</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+    </View>
+  );
+}
+
 function WaitingPaymentBanner({
   paymentMethodID,
   onOpenPayment,
@@ -367,7 +397,9 @@ function AlertDot() {
 
 function ActiveOrderCard({ order }: { order: Order }) {
   const router = useRouter();
+  const { removeActiveOrder } = useOrder();
   const [expanded, setExpanded] = useState(false);
+  const isCashier = isCashierOrder(order) && order.status !== 'cancelled';
 
   const isWaitingPayment = order.status === 'waiting_payment';
   const isCancelled = order.status === 'cancelled';
@@ -414,6 +446,21 @@ function ActiveOrderCard({ order }: { order: Order }) {
     }
   }, [order, router]);
 
+  const handleShowCashierQr = useCallback(() => {
+    if (!order.cashierQr) return;
+    setPendingCashierQr(order.cashierQr);
+    router.push({
+      pathname: '/payment-status',
+      params: {
+        orderID: order.orderId,
+        branchCode: order.branchCode || '',
+        queueNum: order.queueNum || '',
+        total: String(order.total ?? ''),
+        paymentMethod: 'cashier',
+      },
+    } as any);
+  }, [order, router]);
+
   const handleReorder = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     router.push('/menu' as any);
@@ -429,7 +476,7 @@ function ActiveOrderCard({ order }: { order: Order }) {
       <QueueNumber
         value={order.queueNum || ''}
         fallback={order.orderId}
-        state={queueState}
+        state={isCashier ? 'waiting' : queueState}
       />
 
       <TouchableOpacity
@@ -466,7 +513,7 @@ function ActiveOrderCard({ order }: { order: Order }) {
           </View>
 
           <Text style={styles.itemsSummary}>
-            {itemCount} item · {fmtPrice(order.total / 1000)}
+            {itemCount} item · {fmtPrice(order.total)}
           </Text>
 
           {/* Waiting payment banner — stuck variant wins when payment settled but POS didn't receive */}
@@ -477,10 +524,15 @@ function ActiveOrderCard({ order }: { order: Order }) {
               paymentMethodID={order.paymentMethodID}
               onOpenPayment={handleOpenPayment}
             />
+          ) : isCashier ? (
+            <CashierPendingBanner
+              onShowQr={order.cashierQr ? handleShowCashierQr : undefined}
+              onDismiss={() => removeActiveOrder(order.orderId)}
+            />
           ) : null}
 
-          {/* Status stepper — dimmed if waiting_payment, hidden if cancelled */}
-          {!isCancelled && <StatusStepper status={order.status} dim={isWaitingPayment} />}
+          {/* Status stepper — dimmed if waiting_payment, hidden if cancelled or not yet at the POS */}
+          {!isCancelled && !isCashier && <StatusStepper status={order.status} dim={isWaitingPayment} />}
 
           {/* Cancelled state: explanatory body */}
           {isCancelled && (
@@ -501,7 +553,7 @@ function ActiveOrderCard({ order }: { order: Order }) {
                     {titleCase(it.name)}
                   </Text>
                   <Text style={styles.detailsItemPrice}>
-                    {fmtPrice((it.price * it.qty) / 1000)}
+                    {fmtPrice(it.price * it.qty)}
                   </Text>
                 </View>
               ))}
@@ -553,7 +605,7 @@ function ActiveOrderCard({ order }: { order: Order }) {
       </TouchableOpacity>
 
       {/* Floating "last updated" tag — overlaps the card's bottom edge */}
-      {!isCancelled && (
+      {!isCancelled && !isCashier && (
         <View style={styles.lastUpdatedTag}>
           <SyncDot size={9} color={Dark.textSecondary} strokeWidth={1.4} />
           <Text style={styles.lastUpdatedText}>
@@ -767,7 +819,7 @@ export default function OrderScreen() {
                       </Text>
                     </View>
                     <View style={styles.historyRight}>
-                      <Text style={styles.historyTotal}>{fmtPrice(order.total / 1000)}</Text>
+                      <Text style={styles.historyTotal}>{fmtPrice(order.total)}</Text>
                       <HistoryStatusBadge status={order.status} />
                     </View>
                   </View>

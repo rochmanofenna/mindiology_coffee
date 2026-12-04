@@ -129,7 +129,7 @@ export default function ProfileScreen() {
           </LinearGradient>
         </View>
         <Text style={styles.name}>{user?.name || 'Tamu'}</Text>
-        <Text style={styles.memberSince}>{user?.memberCode ? `Member ${user.memberCode}` : user ? `+${user.phone}` : 'Belum login'}</Text>
+        <Text style={styles.memberSince}>{user?.memberCode ? `Member ${user.memberCode}` : user?.phone ? `+${user.phone}` : user ? 'Masuk dengan Apple' : 'Belum login'}</Text>
 
         <View style={styles.statRow}>
           <View style={styles.stat}>

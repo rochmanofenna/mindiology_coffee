@@ -554,6 +554,7 @@ export default function CartScreen() {
             createdAt: new Date().toISOString(),
             branchCode: currentBranchCode,
             paymentMethodID: 'cashier',
+            cashierQr: qrData,
           });
           clearCart();
           setLoading(false);

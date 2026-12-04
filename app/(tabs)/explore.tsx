@@ -402,6 +402,8 @@ const styles = StyleSheet.create({
   // Filter chips
   filterScroll: {
     flexGrow: 0,
+    flexShrink: 0,
+    height: 40, // explicit — without it the row was squeezed and chips rendered clipped top/bottom
     marginBottom: 20, // margin on the ScrollView itself — on contentContainerStyle it didn't separate the chips from the heading
   },
   filterRow: {

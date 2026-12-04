@@ -49,7 +49,17 @@ export interface Order {
    * they can contact the branch.
    */
   paymentStuck?: boolean;
+  /**
+   * Bayar di Kasir only: the qrData blob the cashier scans. The order does
+   * NOT exist on the POS until that scan happens, so there is nothing to poll.
+   */
+  cashierQr?: string;
 }
+
+/** Bayar di Kasir orders live only on the phone until the cashier scans the QR. */
+export const isCashierOrder = (o: Pick<Order, 'paymentMethodID'>) => o.paymentMethodID === 'cashier';
+// Drop unscanned cashier orders from the active list after this long.
+const CASHIER_ORDER_TTL_MS = 6 * 60 * 60 * 1000;
 
 interface OrderState {
   activeOrders: Order[];
@@ -178,10 +188,10 @@ function mapToOrder(item: any): Order {
       ? (item.salesMenus ?? item.items).map((i: any) => ({
           name: String(i.menuName ?? i.name ?? i.itemName ?? ''),
           qty: Number(i.qty ?? i.quantity ?? 0),
-          price: Number(i.sellPrice ?? i.price ?? 0),
+          price: Number(i.sellPrice ?? i.price ?? 0) / 1000,
         }))
       : [],
-    total: Number(item.grandTotal ?? item.total ?? item.totalAmount ?? 0),
+    total: Number(item.grandTotal ?? item.total ?? item.totalAmount ?? 0) / 1000,
     orderMode: String(item.orderType ?? item.orderMode ?? item.order_mode ?? item.mode ?? ''),
     createdAt: String(item.transactionDate ?? item.createdAt ?? item.created_at ?? item.date ?? ''),
     branchCode: String(item.branchCode ?? item.branch_code ?? item.branch ?? ''),
@@ -215,10 +225,13 @@ export function OrderProvider({ children }: { children: ReactNode }) {
     (async () => {
       try {
         const cachedActive = await cacheGet<Order[]>(ACTIVE_ORDERS_KEY);
-        if (cachedActive && cachedActive.length > 0) {
-          setActiveOrders(cachedActive);
+        const restored = (cachedActive ?? []).filter(o =>
+          !isCashierOrder(o) || Date.now() - new Date(o.createdAt).getTime() < CASHIER_ORDER_TTL_MS,
+        );
+        if (restored.length > 0) {
+          setActiveOrders(restored);
           // Start polling for restored orders that are still in-progress.
-          cachedActive.forEach(order => {
+          restored.forEach(order => {
             if (order.status !== 'completed' && order.status !== 'cancelled') {
               startPolling(order);
             }
@@ -276,6 +289,8 @@ export function OrderProvider({ children }: { children: ReactNode }) {
 
     // Order was removed from active list — no-op.
     if (!currentOrder) return;
+    // Cashier orders aren't on ESB until scanned at the POS — nothing to poll.
+    if (isCashierOrder(currentOrder)) return;
 
     // Check payment validity while order is still in waiting_payment state.
     // If payment validate returns a terminal status (expired/failed), override to cancelled.
@@ -384,6 +399,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
   const startPolling = useCallback((order: Order) => {
     // Guard — don't start a duplicate timer.
     if (pollTimers.current.has(order.orderId)) return;
+    if (isCashierOrder(order)) return;
 
     const timer = setInterval(() => {
       pollOrderNow(order).catch(err =>
@@ -457,7 +473,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
       return [{ ...order, lastPolledAt: Date.now() }, ...prev];
     });
 
-    if (order.status !== 'completed' && order.status !== 'cancelled') {
+    if (order.status !== 'completed' && order.status !== 'cancelled' && !isCashierOrder(order)) {
       // First check runs after a short delay (give ESB time to register).
       setTimeout(() => {
         pollOrderNow(order).catch(() => {});
