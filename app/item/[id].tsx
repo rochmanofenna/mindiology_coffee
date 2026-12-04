@@ -29,7 +29,11 @@ export default function ItemDetailScreen() {
   const [qty, setQty] = useState(1);
   const [notes, setNotes] = useState('');
   const [selectedExtras, setSelectedExtras] = useState<Record<number, boolean>>({});
+  // Package choices: groupId -> selected option ids
+  const [picked, setPicked] = useState<Record<number, number[]>>({});
   const [addedAnim, setAddedAnim] = useState(false);
+  const addTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (addTimerRef.current) clearTimeout(addTimerRef.current); }, []);
 
   // Toast animation
   const toastAnim = useRef(new Animated.Value(-80)).current;
@@ -58,7 +62,25 @@ export default function ItemDetailScreen() {
     }, 0);
   }, 0);
 
-  const total = (item.price + extrasTotal) * qty;
+  const packageGroups = item.packages ?? [];
+  const packagesTotal = packageGroups.reduce((sum, g) =>
+    sum + g.options.filter(o => (picked[g.groupId] ?? []).includes(o.id)).reduce((t, o) => t + o.price, 0), 0);
+  const missingGroup = packageGroups.find(g => (picked[g.groupId] ?? []).length < g.min);
+
+  const togglePackage = (groupId: number, optionId: number, max: number) => {
+    setPicked(prev => {
+      const cur = prev[groupId] ?? [];
+      let next: number[];
+      if (cur.includes(optionId)) next = cur.filter(id => id !== optionId);
+      else if (max === 1) next = [optionId];            // radio behaviour
+      else if (cur.length < max) next = [...cur, optionId];
+      else return prev;                                  // group full
+      return { ...prev, [groupId]: next };
+    });
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+  };
+
+  const total = (item.price + extrasTotal + packagesTotal) * qty;
   const hasImage = !!item.imageUrl;
 
   const toggleExtra = (extId: number) => {
@@ -99,15 +121,16 @@ export default function ItemDetailScreen() {
     });
   };
 
-  const addTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (addTimerRef.current) clearTimeout(addTimerRef.current); }, []);
-
   const handleAdd = async () => {
-    if (item.soldOut) return;
+    if (item.soldOut || missingGroup) return;
+    const selectedPackagesList = packageGroups.flatMap(g =>
+      g.options.filter(o => (picked[g.groupId] ?? []).includes(o.id))
+        .map(o => ({ groupId: g.groupId, id: o.id, name: o.name, price: o.price })),
+    );
     const selectedExtrasList = item.extras.flatMap(g =>
       g.items.filter(e => selectedExtras[e.id]).map(e => ({ id: e.id, name: e.name, price: e.price }))
     );
-    addToCart(item, qty, selectedExtrasList, notes);
+    addToCart(item, qty, selectedExtrasList, notes, selectedPackagesList);
     try { await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); } catch {}
     setAddedAnim(true);
     showToast();
@@ -215,6 +238,51 @@ export default function ItemDetailScreen() {
           {/* Divider */}
           <View style={styles.divider} />
 
+          {/* Package choices (Hot/Ice, spice level, flavour, bundle components) */}
+          {packageGroups.map(group => {
+            const sel = picked[group.groupId] ?? [];
+            const hint = group.min > 0
+              ? (group.max === 1 ? 'Wajib · pilih 1' : `Wajib · pilih ${group.min === group.max ? group.max : `${group.min}–${group.max}`}`)
+              : (group.max === 1 ? 'Opsional' : `Opsional · maks. ${group.max}`);
+            return (
+              <View key={group.groupId} style={styles.extrasSection}>
+                <View style={styles.pkgHeader}>
+                  <Text style={styles.sectionTitle}>{titleCase(group.groupName)}</Text>
+                  <Text style={[styles.pkgHint, group.min > 0 && sel.length < group.min && styles.pkgHintRequired]}>{hint}</Text>
+                </View>
+                {group.options.map(opt => {
+                  const isSelected = sel.includes(opt.id);
+                  const disabled = opt.soldOut;
+                  return (
+                    <TouchableOpacity
+                      key={opt.id}
+                      style={[styles.extraRow, disabled && { opacity: 0.45 }]}
+                      onPress={() => togglePackage(group.groupId, opt.id, group.max)}
+                      disabled={disabled}
+                      activeOpacity={0.7}
+                      accessibilityRole={group.max === 1 ? 'radio' : 'checkbox'}
+                      accessibilityState={{ checked: isSelected, disabled }}
+                    >
+                      <View style={styles.extraLeft}>
+                        <View style={[group.max === 1 ? styles.radio : styles.checkbox, isSelected && styles.checkboxActive]}>
+                          {isSelected && (group.max === 1
+                            ? <View style={styles.radioDot} />
+                            : <Ionicons name="checkmark" size={14} color="#fff" />)}
+                        </View>
+                        <Text style={[styles.extraName, isSelected && styles.extraNameActive]}>
+                          {titleCase(opt.name)}
+                        </Text>
+                      </View>
+                      <Text style={styles.extraPrice}>
+                        {disabled ? 'Habis' : opt.price > 0 ? `+${fmtPrice(opt.price)}` : ''}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            );
+          })}
+
           {/* Extras / Modifiers */}
           {item.extras.length > 0 && (
             <View style={styles.extrasSection}>
@@ -302,11 +370,11 @@ export default function ItemDetailScreen() {
         <TouchableOpacity
           activeOpacity={0.8}
           onPress={handleAdd}
-          disabled={item.soldOut}
+          disabled={item.soldOut || !!missingGroup}
         >
           <LinearGradient
             colors={
-              item.soldOut
+              item.soldOut || missingGroup
                 ? ['#7D8884', '#6B7280']
                 : addedAnim
                   ? [Colors.greenLight, Colors.green]
@@ -323,9 +391,11 @@ export default function ItemDetailScreen() {
               </View>
             ) : item.soldOut ? (
               <Text style={styles.addBtnText}>Stok Habis</Text>
+            ) : missingGroup ? (
+              <Text style={styles.addBtnText}>Pilih {titleCase(missingGroup.groupName)} dulu</Text>
             ) : (
               <Text style={styles.addBtnText}>
-                {isInCart ? 'Perbarui Keranjang' : 'Tambah ke Keranjang'} — {fmtPrice(total)}
+                Tambah ke Keranjang — {fmtPrice(total)}
               </Text>
             )}
           </LinearGradient>
@@ -412,6 +482,35 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.3)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+
+  pkgHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+  },
+  pkgHint: {
+    fontFamily: Font.medium,
+    fontSize: 12,
+    color: Colors.textSoft,
+  },
+  pkgHintRequired: {
+    color: Colors.green,
+  },
+  radio: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: '#D1D5DB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#fff',
   },
 
   // Content card

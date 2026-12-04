@@ -25,7 +25,7 @@ import { CONFIG } from '@/constants/config';
 import { titleCase } from '@/utils/formatting';
 import type { PaymentMethod } from '@/constants/payments';
 import { useBranch } from '@/context/BranchContext';
-import { useCart, type CartItem } from '@/context/CartContext';
+import { useCart, unitPrice, type CartItem } from '@/context/CartContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/AuthContext';
 import { saveOrder, calculateTotal, getPromotions, checkItems, validatePromoPayment, checkDeliveryDistance, getCourierCost, createCashierOrder } from '@/services/api';
@@ -120,7 +120,7 @@ function OrderConfirmation({
             <Text style={confirmStyles.receiptItem}>
               {it.qty} × {titleCase(it.name)}
             </Text>
-            <Text style={confirmStyles.receiptPrice}>{fmtPrice((it.price + (it.selectedExtras?.reduce((s: number, e: any) => s + e.price, 0) || 0)) * it.qty)}</Text>
+            <Text style={confirmStyles.receiptPrice}>{fmtPrice(unitPrice(it) * it.qty)}</Text>
           </View>
         ))}
 
@@ -326,12 +326,73 @@ export default function CartScreen() {
     })();
   }, [branchPaymentMethods.length]);
 
-  // Price calculations
-  const tax = Math.round(subtotal * taxRate);
-  const svc = Math.round(subtotal * serviceRate);
-  const discount = appliedVoucher?.discount || 0;
+  // ── Price calculations ──
+  // ESB is the source of truth: it decides PB1, service charge (dine-in only,
+  // e.g. 7.5% at MCE — none for take away) and rounding. We ask it for a live
+  // quote whenever the cart changes and show exactly what the POS will charge.
+  // The local estimate below is only a fallback while the quote loads / fails.
+  // Amounts are in thousands (fmtPrice convention); round at the rupiah level.
+  const [quote, setQuote] = useState<null | {
+    subtotal: number; pb1: number; svc: number; discount: number; amount: number;
+  }>(null);
+  useEffect(() => {
+    if (!CONFIG.REAL_ORDERS_ENABLED || cart.length === 0 || !currentBranchCode) return;
+    const vp = branchData?.orderModes?.find(m => m.type === orderMode)?.visitPurposeID;
+    if (!vp) return;
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      try {
+        const r: any = await calculateTotal(currentBranchCode, {
+          visitPurposeID: vp,
+          orderType: orderMode,
+          latitude: branchData?.latitude ?? -6.287,
+          longitude: branchData?.longitude ?? 106.716,
+          phoneNumber: '',
+          salesMenus: cart.map((item, idx) => ({
+            ID: idx + 1,
+            menuID: item.menuID,
+            qty: item.qty,
+            extras: item.selectedExtras.map(e => ({ menuExtraID: e.id, qty: 1 })),
+            packages: (item.selectedPackages ?? []).map((p, pi) => ({ ID: pi + 1, menuID: p.id, menuGroupID: p.groupId, qty: 1 })),
+            notes: '',
+            promotionDetailID: 0,
+            promotionVoucherCode: null,
+            rewardType: 'voucher',
+          })),
+          promotionCode: appliedVoucher?.code || '',
+          vouchers: [], giftVoucher: null, memberVoucher: null, memberBenefit: null,
+          memberID: user?.memberCode || '',
+          userToken: user?.authkey || '',
+          deliveryCourierID: 0,
+          scheduledAt: null,
+        });
+        const d = r?.data ?? r;
+        if (cancelled || d?.grandTotal == null) return;
+        setQuote({
+          subtotal: (d.subtotal ?? 0) / 1000,
+          pb1: (d.pb1 ?? 0) / 1000,
+          svc: (d.additionalTax ?? 0) / 1000,
+          discount: (d.discountTotal ?? 0) / 1000,
+          amount: (d.grandTotal - (d.roundingTotal ?? 0)) / 1000,
+        });
+      } catch {
+        if (!cancelled) setQuote(null); // fall back to the local estimate
+      }
+    }, 350);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [cart, orderMode, currentBranchCode, branchData?.orderModes, appliedVoucher?.code]);
+
+  const rupiahRound = (k: number) => Math.round(k * 1000) / 1000;
+  const estSvcRate = orderMode === 'dineIn' ? serviceRate : 0; // ESB charges service on dine-in only
+  const tax = quote ? quote.pb1 : rupiahRound(subtotal * taxRate);
+  const svc = quote ? quote.svc : rupiahRound(subtotal * estSvcRate);
+  const discount = quote && quote.discount > 0 ? quote.discount : (appliedVoucher?.discount || 0);
   const deliveryFeeK = orderMode === 'delivery' ? deliveryFee / 1000 : 0;
-  const total = Math.max(0, subtotal - discount + tax + svc + deliveryFeeK);
+  const total = quote && orderMode !== 'delivery'
+    ? quote.amount
+    : Math.max(0, subtotal - discount + tax + svc + deliveryFeeK);
+  const pctLabel = (part: number, rate: number) =>
+    `${+((quote && subtotal > 0 ? part / subtotal : rate) * 100).toFixed(1)}%`;
 
   // Handlers ---------------------------------------------------------------
   const handleClearCart = () => {
@@ -504,7 +565,7 @@ export default function CartScreen() {
           menuID: item.menuID,
           qty: item.qty,
           extras: item.selectedExtras.map(e => ({ menuExtraID: e.id, qty: 1 })),
-          packages: [],
+          packages: (item.selectedPackages ?? []).map((p, pi) => ({ ID: pi + 1, menuID: p.id, menuGroupID: p.groupId, qty: 1 })),
           notes: item.notes || '',
           promotionDetailID: 0,
           promotionVoucherCode: null,
@@ -548,7 +609,7 @@ export default function CartScreen() {
             orderId,
             queueNum,
             status: 'received',
-            items: cart.map(i => ({ name: i.name, qty: i.qty, price: i.price })),
+            items: cart.map(i => ({ name: i.name, qty: i.qty, price: unitPrice(i) })),
             total,
             orderMode,
             createdAt: new Date().toISOString(),
@@ -671,7 +732,7 @@ export default function CartScreen() {
           orderId,
           queueNum,
           status: 'waiting_payment',
-          items: cart.map(i => ({ name: i.name, qty: i.qty, price: i.price })),
+          items: cart.map(i => ({ name: i.name, qty: i.qty, price: unitPrice(i) })),
           total,
           orderMode,
           createdAt: new Date().toISOString(),
@@ -710,7 +771,7 @@ export default function CartScreen() {
           orderId,
           queueNum,
           status: 'received',
-          items: cart.map(i => ({ name: i.name, qty: i.qty, price: i.price })),
+          items: cart.map(i => ({ name: i.name, qty: i.qty, price: unitPrice(i) })),
           total,
           orderMode,
           createdAt: new Date().toISOString(),
@@ -984,12 +1045,12 @@ export default function CartScreen() {
 
               {/* Info column */}
               <View style={styles.cardInfo}>
-                <Text style={styles.cardName} numberOfLines={1}>
+                <Text style={styles.cardName} numberOfLines={2}>
                   {titleCase(item.name)}
                 </Text>
-                {item.selectedExtras?.length > 0 && (
-                  <Text style={styles.cardNotes} numberOfLines={1}>
-                    {item.selectedExtras.map(e => titleCase(e.name)).join(', ')}
+                {((item.selectedPackages?.length ?? 0) + (item.selectedExtras?.length ?? 0)) > 0 && (
+                  <Text style={styles.cardNotes} numberOfLines={2}>
+                    {[...(item.selectedPackages ?? []), ...(item.selectedExtras ?? [])].map(e => titleCase(e.name)).join(', ')}
                   </Text>
                 )}
                 {item.notes ? (
@@ -1017,7 +1078,7 @@ export default function CartScreen() {
                   </TouchableOpacity>
                 </View>
 
-                <Text style={styles.lineTotal}>{fmtPrice((item.price + (item.selectedExtras?.reduce((s: number, e: any) => s + e.price, 0) || 0)) * item.qty)}</Text>
+                <Text style={styles.lineTotal}>{fmtPrice(unitPrice(item) * item.qty)}</Text>
 
                 <TouchableOpacity
                   style={styles.trashBtn}
@@ -1042,7 +1103,7 @@ export default function CartScreen() {
           {/* PB1 Tax */}
           <View style={styles.breakdownRow}>
             <Text style={styles.breakdownLabel}>
-              {branchData?.taxName || 'PB1'} ({Math.round(taxRate * 100)}%)
+              {branchData?.taxName || 'PB1'} ({pctLabel(tax, taxRate)})
             </Text>
             <Text style={styles.breakdownValue}>{fmtPrice(tax)}</Text>
           </View>
@@ -1051,7 +1112,7 @@ export default function CartScreen() {
           {svc > 0 && (
             <View style={styles.breakdownRow}>
               <Text style={styles.breakdownLabel}>
-                {branchData?.additionalTaxName || 'Service'} ({Math.round(serviceRate * 100)}%)
+                {branchData?.additionalTaxName || 'Service'} ({pctLabel(svc, estSvcRate)})
               </Text>
               <Text style={styles.breakdownValue}>{fmtPrice(svc)}</Text>
             </View>

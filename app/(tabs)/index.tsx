@@ -75,7 +75,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const { user, updateName } = useAuth();
   const { activeOrders } = useOrder();
-  const { addToCart } = useCart();
+  const { quickAdd } = useCart();
   const { loading, error, allItems, branch, menu, tabGroups, reload, setBranchCode, currentBranchCode } = useBranch();
 
   // Chef picks, falling back to items that have photos
@@ -263,7 +263,7 @@ export default function HomeScreen() {
                   key={item.id}
                   item={item}
                   onTap={() => router.push(`/item/${item.id}`)}
-                  onAdd={() => addToCart(item)}
+                  onAdd={() => quickAdd(item)}
                 />
               ))}
             </ScrollView>

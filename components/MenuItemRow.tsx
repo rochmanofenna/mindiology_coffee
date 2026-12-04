@@ -48,7 +48,7 @@ export function MenuItemRow({ item, onTap, onAdd, fmtPrice }: Props) {
         </View>
         <View style={styles.info}>
           <View style={styles.nameRow}>
-            <Text style={styles.name} numberOfLines={1}>
+            <Text style={styles.name} numberOfLines={2}>
               {titleCase(item.name)}
             </Text>
             {item.spicy && <Text style={{ fontSize: 11 }}>🌶</Text>}

@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 export default function MenuScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { addToCart, cartCount, subtotal } = useCart();
+  const { quickAdd, cartCount, subtotal } = useCart();
   const { loading, error, reload, tabGroups, menu, allItems } = useBranch();
   // Optional ?cat=<categoryKey> (from Home's category chips) opens that category directly.
   const { cat } = useLocalSearchParams<{ cat?: string }>();
@@ -87,7 +87,7 @@ export default function MenuScreen() {
             <MenuItemRow
               item={item}
               onTap={() => router.push(`/item/${item.id}`)}
-              onAdd={() => addToCart(item)}
+              onAdd={() => quickAdd(item)}
               fmtPrice={fmtPrice}
             />
           )}
@@ -150,7 +150,7 @@ export default function MenuScreen() {
                   key={item.id}
                   item={item}
                   onTap={() => router.push(`/item/${item.id}`)}
-                  onAdd={() => addToCart(item)}
+                  onAdd={() => quickAdd(item)}
                   fmtPrice={fmtPrice}
                 />
               ))}

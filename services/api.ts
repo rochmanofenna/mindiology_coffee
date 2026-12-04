@@ -156,7 +156,25 @@ export interface AppMenuItem {
     groupName: string;
     items: { id: number; name: string; price: number; apiPrice: number }[];
   }[];
+  /**
+   * ESB "menuPackages": choice groups such as Hot/Ice, spice level, flavour or
+   * the components of a bundle. Groups with min > 0 are required — ESB accepts
+   * an order without them, but the kitchen then doesn't know what to make.
+   */
+  packages: PackageGroup[];
 }
+
+export interface PackageGroup {
+  groupId: number;
+  groupName: string;
+  min: number;
+  max: number;
+  options: { id: number; name: string; price: number; soldOut: boolean }[];
+}
+
+/** True if the item can't go straight into the cart without the user choosing something. */
+export const requiresChoice = (item: Pick<AppMenuItem, 'packages'>) =>
+  (item.packages ?? []).some(g => g.min > 0);
 
 export interface AppCategory {
   key: string;
@@ -196,6 +214,20 @@ function transformMenuItem(esb: ESBMenuItem): AppMenuItem {
         apiPrice: e.sellPrice,
       })),
     })),
+    packages: (esb.menuPackages || [])
+      .map((g: any): PackageGroup => ({
+        groupId: g.menuGroupID,
+        groupName: g.menuGroup || 'Pilihan',
+        min: Number(g.minQty ?? 0),
+        max: Math.max(1, Number(g.maxQty ?? 1)),
+        options: (g.packages || []).map((o: any) => ({
+          id: o.menuID,
+          name: o.menuName,
+          price: (o.sellPrice || 0) / 1000,
+          soldOut: !!o.flagSoldOut,
+        })),
+      }))
+      .filter((g: PackageGroup) => g.options.length > 0),
   };
 }
 

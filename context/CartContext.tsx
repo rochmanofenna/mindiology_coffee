@@ -1,6 +1,7 @@
 // context/CartContext.tsx
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react';
-import type { AppMenuItem } from '@/services/api';
+import { router } from 'expo-router';
+import { requiresChoice, type AppMenuItem } from '@/services/api';
 import { cacheGet, cacheSet, cacheClear, CART_KEY } from '@/utils/cache';
 import { useBranch } from '@/context/BranchContext';
 
@@ -10,9 +11,18 @@ export interface SelectedExtra {
   price: number;
 }
 
+export interface SelectedPackage {
+  groupId: number;
+  id: number;
+  name: string;
+  price: number;
+}
+
 export interface CartItem extends AppMenuItem {
   qty: number;
   selectedExtras: SelectedExtra[];
+  /** ESB package choices (Hot/Ice, spice level, bundle components). Older cached carts lack it. */
+  selectedPackages?: SelectedPackage[];
   notes: string;
   /** Composite key for dedup: item id + sorted extra ids */
   cartKey: string;
@@ -20,7 +30,9 @@ export interface CartItem extends AppMenuItem {
 
 interface CartContextType {
   cart: CartItem[];
-  addToCart: (item: AppMenuItem, qty?: number, extras?: SelectedExtra[], notes?: string) => void;
+  addToCart: (item: AppMenuItem, qty?: number, extras?: SelectedExtra[], notes?: string, packages?: SelectedPackage[]) => void;
+  /** "+" buttons on lists: adds directly, or opens the item page when a choice is required. */
+  quickAdd: (item: AppMenuItem) => void;
   updateQty: (index: number, newQty: number) => void;
   removeItem: (index: number) => void;
   clearCart: () => void;
@@ -55,9 +67,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return () => { if (saveTimeout.current) clearTimeout(saveTimeout.current); };
   }, [cart]);
 
-  const addToCart = useCallback((item: AppMenuItem, qty = 1, extras: SelectedExtra[] = [], notes = '') => {
+  const addToCart = useCallback((item: AppMenuItem, qty = 1, extras: SelectedExtra[] = [], notes = '', packages: SelectedPackage[] = []) => {
     const extraIds = extras.map(e => e.id).sort().join(',');
-    const cartKey = `${item.id}:${extraIds}`;
+    const pkgIds = packages.map(p => `${p.groupId}-${p.id}`).sort().join(',');
+    const cartKey = `${item.id}:${extraIds}:${pkgIds}:${notes.trim()}`;
     setCart(prev => {
       const idx = prev.findIndex(c => c.cartKey === cartKey);
       if (idx >= 0) {
@@ -65,9 +78,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
         next[idx] = { ...next[idx], qty: next[idx].qty + qty };
         return next;
       }
-      return [...prev, { ...item, qty, selectedExtras: extras, notes, cartKey }];
+      return [...prev, { ...item, qty, selectedExtras: extras, selectedPackages: packages, notes, cartKey }];
     });
   }, []);
+
+  const quickAdd = useCallback((item: AppMenuItem) => {
+    if (requiresChoice(item)) {
+      router.push(`/item/${item.id}` as any);
+    } else {
+      addToCart(item);
+    }
+  }, [addToCart]);
 
   const updateQty = useCallback((index: number, newQty: number) => {
     if (newQty < 1) {
@@ -97,19 +118,25 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [branchCode, clearCart]);
 
   const subtotal = cart.reduce((sum, item) => {
-    const extrasPrice = item.selectedExtras.reduce((s, e) => s + e.price, 0);
-    return sum + (item.price + extrasPrice) * item.qty;
+    return sum + unitPrice(item) * item.qty;
   }, 0);
   const subtotalRupiah = cart.reduce((sum, item) => sum + (item.apiPrice ?? item.price * 1000) * item.qty, 0);
   const cartCount = cart.reduce((sum, item) => sum + item.qty, 0);
 
   return (
     <CartContext.Provider
-      value={{ cart, addToCart, updateQty, removeItem, clearCart, cartCount, subtotal, subtotalRupiah }}
+      value={{ cart, addToCart, quickAdd, updateQty, removeItem, clearCart, cartCount, subtotal, subtotalRupiah }}
     >
       {children}
     </CartContext.Provider>
   );
+}
+
+/** Price of one unit including extras and package surcharges (thousands). */
+export function unitPrice(item: Pick<CartItem, 'price' | 'selectedExtras' | 'selectedPackages'>) {
+  return item.price
+    + (item.selectedExtras ?? []).reduce((s, e) => s + e.price, 0)
+    + (item.selectedPackages ?? []).reduce((s, p) => s + p.price, 0);
 }
 
 export function useCart() {

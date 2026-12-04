@@ -26,7 +26,7 @@ const FILTERS = ['Semua', 'Terbaru', 'Reservasi', 'Menu'] as const;
 export default function ExploreScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { addToCart } = useCart();
+  const { quickAdd } = useCart();
   const { loading, error, allItems, tabGroups, menu, reload } = useBranch();
   const [search, setSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState<string>('Semua');
@@ -106,7 +106,7 @@ export default function ExploreScreen() {
             style={styles.miniAdd}
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              addToCart(item);
+              quickAdd(item);
             }}
             activeOpacity={0.85}
           >
