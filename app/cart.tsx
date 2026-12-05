@@ -814,7 +814,16 @@ export default function CartScreen() {
           Alert.alert('Terjadi Kesalahan Server', `Coba lagi dalam 3 detik (percobaan ${newRetryCount}/3)`, [{ text: 'OK' }]);
         }
       } else {
-        Alert.alert('Gagal Memproses Pesanan', msg || 'Terjadi kesalahan', [{ text: 'OK' }]);
+        // ESB can't reach this outlet's POS (online ordering not connected / POS offline)
+        if (/failed to connect to outlet/i.test(msg || '')) {
+          Alert.alert(
+            'Outlet Belum Bisa Menerima Pesanan',
+            'Outlet ini sedang tidak terhubung untuk pesanan online. Coba lagi nanti atau pilih outlet lain.',
+            [{ text: 'OK' }],
+          );
+        } else {
+          Alert.alert('Gagal Memproses Pesanan', msg || 'Terjadi kesalahan', [{ text: 'OK' }]);
+        }
       }
     } finally {
       checkoutLockRef.current = false;
@@ -1126,7 +1135,7 @@ export default function CartScreen() {
           {/* PB1 Tax */}
           <View style={styles.breakdownRow}>
             <Text style={styles.breakdownLabel}>
-              {branchData?.taxName || 'PB1'} ({pctLabel(tax, taxRate)})
+              {branchData?.taxName || 'PB1'} ({Math.round(taxRate * 1000) / 10}%)
             </Text>
             <Text style={styles.breakdownValue}>{fmtPrice(tax)}</Text>
           </View>
