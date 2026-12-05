@@ -13,6 +13,8 @@ import { Colors, Font, Radius } from '@/constants/theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBranch } from '@/context/BranchContext';
 import { getBranchPhoneDigits } from '@/constants/stores';
+import { useLang } from '@/i18n';
+import { relativeTime } from '@/utils/formatting';
 
 // Bayar di Kasir qrData handoff — kept in module-level state instead of
 // route params because the base64 payload contains `+`, `/`, `=` which get
@@ -53,13 +55,9 @@ type Mode =
 
 const TERMINAL_MODES: Mode[] = ['success', 'expired', 'support_required'];
 
+// Reuses the shared relative-time wording ("4 detik lalu" / "4 sec ago")
 function formatTimeSince(timestamp: number): string {
-  const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
-  if (seconds < 60) return `${seconds} detik`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} menit`;
-  const hours = Math.floor(minutes / 60);
-  return `${hours} jam`;
+  return relativeTime(timestamp);
 }
 
 export default function PaymentStatusScreen() {
@@ -75,6 +73,7 @@ export default function PaymentStatusScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { branch } = useBranch();
+  const { t } = useLang();
 
   const [mode, setMode] = useState<Mode>('loading');
   const [payData, setPayData] = useState<PaymentValidateResponse | null>(null);
@@ -339,7 +338,7 @@ export default function PaymentStatusScreen() {
     return (
       <View style={[s.container, padStyle]}>
         <ActivityIndicator size="large" color={Colors.green} />
-        <Text style={s.subtitle}>Memuat status pembayaran...</Text>
+        <Text style={s.subtitle}>{t('paystat.loading')}</Text>
       </View>
     );
   }
@@ -350,8 +349,8 @@ export default function PaymentStatusScreen() {
         <Animated.View style={[s.checkCircle, { transform: [{ scale: scaleAnim }] }]}>
           <Ionicons name="checkmark" size={48} color="#fff" />
         </Animated.View>
-        <Text style={s.title}>Pembayaran Berhasil!</Text>
-        <Text style={s.subtitle}>Mengalihkan ke halaman pesanan...</Text>
+        <Text style={s.title}>{t('paystat.success')}</Text>
+        <Text style={s.subtitle}>{t('paystat.redirecting')}</Text>
       </View>
     );
   }
@@ -362,10 +361,10 @@ export default function PaymentStatusScreen() {
         <View style={s.expiredCircle}>
           <Ionicons name="close" size={48} color="#fff" />
         </View>
-        <Text style={s.title}>Pembayaran Gagal</Text>
-        <Text style={s.subtitle}>Waktu pembayaran telah habis atau dibatalkan.</Text>
+        <Text style={s.title}>{t('paystat.failed')}</Text>
+        <Text style={s.subtitle}>{t('paystat.expired')}</Text>
         <TouchableOpacity style={s.outlineBtn} onPress={() => router.replace('/(tabs)/order' as any)}>
-          <Text style={s.outlineBtnText}>Lihat Pesanan</Text>
+          <Text style={s.outlineBtnText}>{t('paystat.viewOrder')}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -373,7 +372,7 @@ export default function PaymentStatusScreen() {
 
   if (mode === 'paid_but_not_pushed') {
     const branchLabel =
-      (branch?.branchCode === branchCode ? branch?.branchName : null) || 'kasir';
+      (branch?.branchCode === branchCode ? branch?.branchName : null) || t('orders.theCashier');
     const supportMessage = encodeURIComponent(
       `Halo, pembayaran untuk pesanan #${orderID}${displayAmount ? ` (${displayAmount})` : ''} sudah berhasil, tetapi pesanan belum masuk ke kitchen. Mohon dibantu push manual dari ESB Order Dashboard.`,
     );
@@ -384,17 +383,17 @@ export default function PaymentStatusScreen() {
         <View style={s.warnCircle}>
           <Ionicons name="alert" size={44} color="#fff" />
         </View>
-        <Text style={s.title}>Pembayaran Diterima</Text>
+        <Text style={s.title}>{t('orders.paymentReceived')}</Text>
         <Text style={s.subtitle}>
-          Pembayaran berhasil diterima. Ada kendala teknis saat pengiriman ke kitchen. Tunjukkan nomor pesanan di bawah ke kasir {branchLabel} — mereka akan memproses pesananmu langsung dari sistem POS.
+          {t('paystat.stuckExplain', { branch: branchLabel })}
         </Text>
 
         <View style={s.orderIdBox}>
-          <Text style={s.orderIdLabel}>Nomor Pesanan</Text>
+          <Text style={s.orderIdLabel}>{t('common.orderNumber')}</Text>
           <Text style={s.orderIdValue}>{orderID}</Text>
           {displayAmount ? <Text style={s.orderIdAmount}>{displayAmount}</Text> : null}
           {settlementAt ? (
-            <Text style={s.orderIdTimeSince}>Pembayaran diterima {formatTimeSince(settlementAt)} yang lalu</Text>
+            <Text style={s.orderIdTimeSince}>{t('paystat.paidAgo', { time: formatTimeSince(settlementAt) })}</Text>
           ) : null}
         </View>
 
@@ -405,12 +404,12 @@ export default function PaymentStatusScreen() {
         >
           <LinearGradient colors={[Colors.green, Colors.greenDeep]} style={s.primaryBtn}>
             <Ionicons name="mail-outline" size={20} color="#fff" style={{ marginRight: 8 }} />
-            <Text style={s.primaryBtnText}>Email Dukungan</Text>
+            <Text style={s.primaryBtnText}>{t('common.emailSupport')}</Text>
           </LinearGradient>
         </TouchableOpacity>
 
         <TouchableOpacity style={s.outlineBtn} onPress={() => router.replace('/(tabs)/order' as any)}>
-          <Text style={s.outlineBtnText}>Lihat Pesanan</Text>
+          <Text style={s.outlineBtnText}>{t('paystat.viewOrder')}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -426,13 +425,13 @@ export default function PaymentStatusScreen() {
         <View style={s.warnCircle}>
           <Ionicons name="help" size={44} color="#fff" />
         </View>
-        <Text style={s.title}>Butuh Bantuan</Text>
+        <Text style={s.title}>{t('paystat.needHelp')}</Text>
         <Text style={s.subtitle}>
-          Pesanan kamu memerlukan bantuan tim kami. Hubungi support dengan nomor pesanan di bawah dan kami akan menindaklanjuti langsung dengan outlet.
+          {t('paystat.needHelpExplain')}
         </Text>
 
         <View style={s.orderIdBox}>
-          <Text style={s.orderIdLabel}>Nomor Pesanan</Text>
+          <Text style={s.orderIdLabel}>{t('common.orderNumber')}</Text>
           <Text style={s.orderIdValue}>{orderID}</Text>
           {displayAmount ? <Text style={s.orderIdAmount}>{displayAmount}</Text> : null}
         </View>
@@ -444,12 +443,12 @@ export default function PaymentStatusScreen() {
         >
           <LinearGradient colors={[Colors.green, Colors.greenDeep]} style={s.primaryBtn}>
             <Ionicons name="mail-outline" size={20} color="#fff" style={{ marginRight: 8 }} />
-            <Text style={s.primaryBtnText}>Hubungi Support</Text>
+            <Text style={s.primaryBtnText}>{t('paystat.contactSupport')}</Text>
           </LinearGradient>
         </TouchableOpacity>
 
         <TouchableOpacity style={s.outlineBtn} onPress={() => router.replace('/(tabs)/order' as any)}>
-          <Text style={s.outlineBtnText}>Lihat Pesanan</Text>
+          <Text style={s.outlineBtnText}>{t('paystat.viewOrder')}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -461,24 +460,24 @@ export default function PaymentStatusScreen() {
     // older queue-number-only fallback still renders if qrData is missing.
     return (
       <View style={[s.container, padStyle]}>
-        <Text style={s.header}>Bayar di Kasir</Text>
+        <Text style={s.header}>{t('pay.cashier')}</Text>
         {cashierQrData ? (
           <>
-            <Text style={s.subtitle}>Tunjukkan QR ini ke kasir untuk memproses pesananmu</Text>
+            <Text style={s.subtitle}>{t('paystat.showQrToCashier')}</Text>
             <View style={[s.qrCard, { marginTop: 16 }]}>
               <QRCode value={cashierQrData} size={240} backgroundColor="#fff" color={Colors.text} />
             </View>
           </>
         ) : (
           <View style={s.queueBox}>
-            <Text style={s.queueLabel}>Nomor Antrian</Text>
+            <Text style={s.queueLabel}>{t('confirm.queue')}</Text>
             <Text style={s.queueNum}>{queueNum || '-'}</Text>
           </View>
         )}
         {displayAmount ? <Text style={s.amount}>{displayAmount}</Text> : null}
         {orderID ? (
           <View style={s.orderIdBox}>
-            <Text style={s.orderIdLabel}>Nomor Pesanan</Text>
+            <Text style={s.orderIdLabel}>{t('common.orderNumber')}</Text>
             <Text style={s.orderIdValue}>{orderID}</Text>
           </View>
         ) : null}
@@ -487,8 +486,8 @@ export default function PaymentStatusScreen() {
         ) : null}
         <Text style={s.hint}>
           {cashierQrData
-            ? 'Kasir akan scan QR ini dari POS'
-            : 'Tunjukkan nomor antrian ini ke kasir'}
+            ? t('paystat.cashierScans')
+            : t('paystat.showQueue')}
         </Text>
         <TouchableOpacity
           activeOpacity={0.8}
@@ -496,7 +495,7 @@ export default function PaymentStatusScreen() {
           style={{ width: '100%', marginTop: 32 }}
         >
           <LinearGradient colors={[Colors.green, Colors.greenDeep]} style={s.primaryBtn}>
-            <Text style={s.primaryBtnText}>Lacak Pesanan</Text>
+            <Text style={s.primaryBtnText}>{t('common.trackOrder')}</Text>
           </LinearGradient>
         </TouchableOpacity>
       </View>
@@ -506,7 +505,7 @@ export default function PaymentStatusScreen() {
   if (mode === 'qris') {
     return (
       <View style={[s.container, padStyle]}>
-        <Text style={s.header}>Scan untuk Bayar</Text>
+        <Text style={s.header}>{t('paystat.scanToPay')}</Text>
         <View style={s.qrCard}>
           {payData?.qrString ? (
             <QRCode value={payData.qrString} size={250} backgroundColor="#fff" color={Colors.text} />
@@ -522,7 +521,7 @@ export default function PaymentStatusScreen() {
         )}
         <View style={s.waitingRow}>
           <ActivityIndicator size="small" color={Colors.gold} />
-          <Text style={s.waitingText}>Menunggu pembayaran...</Text>
+          <Text style={s.waitingText}>{t('paystat.waiting')}</Text>
         </View>
       </View>
     );
@@ -532,8 +531,8 @@ export default function PaymentStatusScreen() {
   return (
     <View style={[s.container, padStyle]}>
       <ActivityIndicator size="large" color={Colors.green} style={{ marginBottom: 24 }} />
-      <Text style={s.header}>Memverifikasi Pembayaran</Text>
-      <Text style={s.subtitle}>Mohon tunggu, sedang mengecek status pembayaran...</Text>
+      <Text style={s.header}>{t('paystat.verifying')}</Text>
+      <Text style={s.subtitle}>{t('paystat.verifyingSub')}</Text>
       {displayAmount ? <Text style={[s.amount, { marginTop: 24 }]}>{displayAmount}</Text> : null}
       {params.redirectURL ? (
         // Lets the customer get back to the wallet's payment page if they closed it,
@@ -543,7 +542,7 @@ export default function PaymentStatusScreen() {
           onPress={() => Linking.openURL(params.redirectURL!).catch(() => {})}
           activeOpacity={0.85}
         >
-          <Text style={s.primaryBtnText}>Buka Halaman Pembayaran</Text>
+          <Text style={s.primaryBtnText}>{t('paystat.openPayment')}</Text>
         </TouchableOpacity>
       ) : null}
     </View>

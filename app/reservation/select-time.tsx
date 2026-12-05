@@ -4,6 +4,8 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Font, Spacing } from '@/constants/theme';
+import { useLang } from '@/i18n';
+import { dayNames, monthsShort } from '@/utils/formatting';
 import { useReservation } from '@/context/ReservationContext';
 import { getReservationTimes } from '@/services/api';
 import * as Haptics from 'expo-haptics';
@@ -11,8 +13,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Generate next 14 days
 function getNext14Days(): { date: string; dayName: string; dayNum: number; monthShort: string; isToday: boolean }[] {
-  const days = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const days = dayNames(true);
+  const months = monthsShort();
   const result = [];
   // Dates are the branch's dates (WIB, UTC+7), not the phone's — a phone in another
   // time zone (e.g. App Review in California) would otherwise be a day behind.
@@ -48,7 +50,8 @@ export default function SelectTimeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { selectedBranch, selectedDate, selectedTime, partySize, setDate, setTime, setPartySize } = useReservation();
-  const dates = useMemo(() => getNext14Days(), []);
+  const { t, lang } = useLang();
+  const dates = useMemo(() => getNext14Days(), [lang]);
 
   const [apiSlots, setApiSlots] = useState<string[] | null>(null);
   const [slotsLoading, setSlotsLoading] = useState(false);
@@ -131,7 +134,7 @@ export default function SelectTimeScreen() {
           <Ionicons name="chevron-back" size={22} color={Colors.text} />
         </TouchableOpacity>
         <View style={styles.headerCenter}>
-          <Text style={styles.title}>Pilih Waktu</Text>
+          <Text style={styles.title}>{t('res.chooseTime')}</Text>
           <Text style={styles.branchLabel}>{selectedBranch.shortName}</Text>
         </View>
         <View style={{ width: 36 }} />
@@ -140,7 +143,7 @@ export default function SelectTimeScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 120 }}>
         {/* Date Picker */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Tanggal</Text>
+          <Text style={styles.sectionTitle}>{t('res.date')}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dateRow}>
             {dates.map(d => (
               <TouchableOpacity
@@ -149,7 +152,7 @@ export default function SelectTimeScreen() {
                 onPress={() => setDate(d.date)}
               >
                 <Text style={[styles.dateDayName, selectedDate === d.date && styles.dateTextActive]}>
-                  {d.isToday ? 'Hari ini' : d.dayName}
+                  {d.isToday ? t('res.today') : d.dayName}
                 </Text>
                 <Text style={[styles.dateDayNum, selectedDate === d.date && styles.dateTextActive]}>
                   {d.dayNum}
@@ -164,7 +167,7 @@ export default function SelectTimeScreen() {
 
         {/* Time Slots */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Waktu</Text>
+          <Text style={styles.sectionTitle}>{t('res.time')}</Text>
           {slotsLoading ? (
             <View style={styles.loadingContainer}>
               <ActivityIndicator size="small" color={Colors.green} />
@@ -185,10 +188,10 @@ export default function SelectTimeScreen() {
                 ))}
               </View>
               {timeSlots.length === 0 && (
-                <Text style={styles.noSlots}>Tidak ada slot waktu tersedia</Text>
+                <Text style={styles.noSlots}>{t('res.noSlots')}</Text>
               )}
               {slotsError && !apiSlots && timeSlots.length > 0 && (
-                <Text style={styles.estimateNote}>Jadwal estimasi — hubungi outlet untuk konfirmasi</Text>
+                <Text style={styles.estimateNote}>{t('res.estimateNote')}</Text>
               )}
             </>
           )}
@@ -196,14 +199,14 @@ export default function SelectTimeScreen() {
 
         {/* Party Size */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Jumlah Tamu</Text>
+          <Text style={styles.sectionTitle}>{t('res.guests')}</Text>
           <View style={styles.partyRow}>
             <TouchableOpacity style={styles.partyBtn} onPress={() => adjustParty(-1)}>
               <Ionicons name="remove" size={20} color={Colors.text} />
             </TouchableOpacity>
             <View style={styles.partyDisplay}>
               <Text style={styles.partyNum}>{partySize}</Text>
-              <Text style={styles.partyLabel}>{partySize === 1 ? 'orang' : 'orang'}</Text>
+              <Text style={styles.partyLabel}>{partySize === 1 ? t('res.person') : t('res.people')}</Text>
             </View>
             <TouchableOpacity style={styles.partyBtnAdd} onPress={() => adjustParty(1)}>
               <Ionicons name="add" size={20} color="#fff" />
@@ -220,7 +223,7 @@ export default function SelectTimeScreen() {
           disabled={!canProceed}
           onPress={() => router.push('/reservation/confirm')}
         >
-          <Text style={styles.ctaText}>Lanjutkan</Text>
+          <Text style={styles.ctaText}>{t('common.continue')}</Text>
           <Ionicons name="arrow-forward" size={18} color="#fff" />
         </TouchableOpacity>
       </View>

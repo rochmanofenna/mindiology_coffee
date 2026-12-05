@@ -5,6 +5,7 @@ import * as Haptics from 'expo-haptics';
 import * as Sentry from '@sentry/react-native';
 import { getOrder, getUserOrders, validatePayment } from '@/services/api';
 import { cacheGet, cacheSet, cacheClear } from '@/utils/cache';
+import { tr } from '@/i18n';
 
 const ACTIVE_ORDERS_KEY = 'cache:active_orders';
 const HISTORY_KEY = 'cache:order_history';
@@ -520,7 +521,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
       setHasMoreHistory(orders.length >= HISTORY_PAGE_SIZE);
     } catch (err: any) {
       Sentry.captureException(err, { tags: { context: 'fetch_history' } });
-      setHistoryError(err?.message || 'Gagal memuat riwayat pesanan');
+      setHistoryError(err?.message || tr('orders.historyFailed'));
       // Don't clear existing history on error — preserve last-known-good.
       setHasMoreHistory(false);
     } finally {

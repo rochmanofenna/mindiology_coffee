@@ -6,11 +6,13 @@ import { Ionicons } from '@expo/vector-icons';
 import QRCode from 'react-native-qrcode-svg';
 import * as Brightness from 'expo-brightness';
 import { Colors, Font, Spacing } from '@/constants/theme';
+import { useLang } from '@/i18n';
 import { useAuth } from '@/context/AuthContext';
 
 export default function BarcodeScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const { t } = useLang();
   const originalBrightness = useRef<number | null>(null);
 
   const memberId = user?.memberCode || '';
@@ -45,8 +47,8 @@ export default function BarcodeScreen() {
   // Guest or unlinked Apple user — prompt to login or link phone
   if (!user || (user.loginMethod === 'apple' && !user.esbLinked)) {
     const message = user?.loginMethod === 'apple'
-      ? 'Hubungkan nomor telepon untuk mendapatkan barcode member'
-      : 'Login untuk melihat barcode member';
+      ? t('barcode.linkPhone')
+      : t('barcode.signIn');
     return (
       <View style={styles.container}>
         {/* Header */}
@@ -64,7 +66,7 @@ export default function BarcodeScreen() {
             style={styles.guestLoginBtn}
             onPress={() => router.replace(user ? '/(tabs)/explore' as any : '/auth/welcome' as any)}
           >
-            <Text style={styles.guestLoginText}>{user ? 'Jelajahi Menu' : 'Login'}</Text>
+            <Text style={styles.guestLoginText}>{user ? t('barcode.browseMenu') : t('common.signIn')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -88,7 +90,7 @@ export default function BarcodeScreen() {
           <View style={styles.tierPill}>
             <Text style={styles.tierText}>{tier}</Text>
           </View>
-          <Text style={styles.pointsText}>{points} poin</Text>
+          <Text style={styles.pointsText}>{t('barcode.points', { n: points })}</Text>
         </View>
       </View>
 
@@ -110,7 +112,7 @@ export default function BarcodeScreen() {
       {/* Instruction */}
       <View style={styles.instructionWrap}>
         <Ionicons name="scan-outline" size={18} color={Colors.textSoft} />
-        <Text style={styles.instruction}>Tunjukkan kode ini saat pembayaran</Text>
+        <Text style={styles.instruction}>{t('barcode.showAtPayment')}</Text>
       </View>
 
       {/* Decorative bottom */}

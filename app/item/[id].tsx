@@ -13,6 +13,7 @@ import { useBranch } from '@/context/BranchContext';
 import { useCart } from '@/context/CartContext';
 import { titleCase } from '@/utils/formatting';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLang } from '@/i18n';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const HERO_HEIGHT = 380;
@@ -23,6 +24,7 @@ export default function ItemDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { addToCart, cart } = useCart();
+  const { t } = useLang();
   const { allItems } = useBranch();
   const item = allItems.find(i => i.id === (id || ''));
 
@@ -46,10 +48,10 @@ export default function ItemDetailScreen() {
     return (
       <View style={styles.notFound}>
         <Ionicons name="alert-circle-outline" size={48} color={Colors.textSoft} />
-        <Text style={styles.notFoundText}>Item tidak ditemukan</Text>
+        <Text style={styles.notFoundText}>{t('item.notFound')}</Text>
         <TouchableOpacity onPress={() => router.back()} style={styles.notFoundBtn}>
           <Ionicons name="chevron-back" size={18} color={Colors.green} />
-          <Text style={styles.backLink}>Kembali</Text>
+          <Text style={styles.backLink}>{t('common.back')}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -66,8 +68,8 @@ export default function ItemDetailScreen() {
   // ESB group names are raw POS labels ("Option", "PILIHAN", "ADDITIONAL", or the bundle's own name).
   const groupLabel = (g: { groupName: string; max: number }) => {
     const n = g.groupName.trim().toLowerCase();
-    if (n === item.name.trim().toLowerCase()) return 'Isi Paket';
-    if (['option', 'options', 'pilihan', 'additional', 'opsi'].includes(n)) return 'Pilihan';
+    if (n === item.name.trim().toLowerCase()) return t('item.packageContents');
+    if (['option', 'options', 'pilihan', 'additional', 'opsi'].includes(n)) return t('item.options');
     return titleCase(g.groupName);
   };
   const packagesTotal = packageGroups.reduce((sum, g) =>
@@ -159,7 +161,7 @@ export default function ItemDetailScreen() {
         pointerEvents="none"
       >
         <Ionicons name="checkmark-circle" size={16} color="#fff" />
-        <Text style={styles.toastText}>Ditambahkan ke keranjang</Text>
+        <Text style={styles.toastText}>{t('item.addedToCart')}</Text>
       </Animated.View>
 
       {/* Floating nav buttons — outside the ScrollView so they always sit on top */}
@@ -174,7 +176,7 @@ export default function ItemDetailScreen() {
         <TouchableOpacity style={styles.navBtn} activeOpacity={0.7} onPress={async () => {
           try {
             await Share.share({
-              message: `Coba ${titleCase(item.name)} di Mindiology! ${fmtPrice(item.price)}`,
+              message: t('item.shareMessage', { name: titleCase(item.name), price: fmtPrice(item.price) }),
             });
           } catch {}
         }}>
@@ -219,17 +221,17 @@ export default function ItemDetailScreen() {
             <View style={styles.badges}>
               {item.rec && (
                 <View style={styles.recBadge}>
-                  <Text style={styles.recText}>Rekomendasi Chef</Text>
+                  <Text style={styles.recText}>{t('home.chefPicks')}</Text>
                 </View>
               )}
               {item.spicy && (
                 <View style={styles.spicyBadge}>
-                  <Text style={styles.spicyText}>Pedas</Text>
+                  <Text style={styles.spicyText}>{t('item.spicy')}</Text>
                 </View>
               )}
               {item.soldOut && (
                 <View style={styles.soldOutBadge}>
-                  <Text style={styles.soldOutText}>Habis</Text>
+                  <Text style={styles.soldOutText}>{t('item.soldOut')}</Text>
                 </View>
               )}
             </View>
@@ -239,7 +241,7 @@ export default function ItemDetailScreen() {
 
             {/* Price */}
             <Text style={styles.price}>{fmtPrice(item.price)}</Text>
-            <Text style={styles.taxNote}>Belum termasuk PB1 10%</Text>
+            <Text style={styles.taxNote}>{t('item.taxNote')}</Text>
           </View>
 
           {/* Divider */}
@@ -249,8 +251,8 @@ export default function ItemDetailScreen() {
           {packageGroups.map(group => {
             const sel = picked[group.groupId] ?? [];
             const hint = group.min > 0
-              ? (group.max === 1 ? 'Wajib · pilih 1' : `Wajib · pilih ${group.min === group.max ? group.max : `${group.min}–${group.max}`}`)
-              : (group.max === 1 ? 'Opsional' : `Opsional · maks. ${group.max}`);
+              ? (group.max === 1 ? t('item.requiredOne') : t('item.requiredN', { n: group.min === group.max ? group.max : `${group.min}–${group.max}` }))
+              : (group.max === 1 ? t('item.optional') : t('item.optionalMax', { n: group.max }));
             return (
               <View key={group.groupId} style={styles.extrasSection}>
                 <View style={styles.pkgHeader}>
@@ -281,7 +283,7 @@ export default function ItemDetailScreen() {
                         </Text>
                       </View>
                       <Text style={styles.extraPrice}>
-                        {disabled ? 'Habis' : opt.price > 0 ? `+${fmtPrice(opt.price)}` : ''}
+                        {disabled ? t('item.soldOut') : opt.price > 0 ? `+${fmtPrice(opt.price)}` : ''}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -293,7 +295,7 @@ export default function ItemDetailScreen() {
           {/* Extras / Modifiers */}
           {item.extras.length > 0 && (
             <View style={styles.extrasSection}>
-              <Text style={styles.sectionTitle}>Pilihan</Text>
+              <Text style={styles.sectionTitle}>{t('item.extras')}</Text>
               {item.extras.map((group, gi) => (
                 <View key={gi} style={styles.extrasGroup}>
                   <Text style={styles.extrasGroupName}>{titleCase(group.groupName)}</Text>
@@ -327,10 +329,10 @@ export default function ItemDetailScreen() {
 
           {/* Special Instructions */}
           <View style={styles.notesSection}>
-            <Text style={styles.sectionTitle}>Catatan Khusus</Text>
+            <Text style={styles.sectionTitle}>{t('item.notes')}</Text>
             <TextInput
               style={styles.notesInput}
-              placeholder="Catatan khusus (opsional)"
+              placeholder={t('item.notesPlaceholder')}
               placeholderTextColor="#7D8884"
               value={notes}
               onChangeText={setNotes}
@@ -342,7 +344,7 @@ export default function ItemDetailScreen() {
           {/* Quantity Selector */}
           {!item.soldOut && (
             <View style={styles.qtySection}>
-              <Text style={styles.sectionTitle}>Jumlah</Text>
+              <Text style={styles.sectionTitle}>{t('item.quantity')}</Text>
               <View style={styles.qtyControl}>
                 <TouchableOpacity
                   style={[styles.qtyBtn, qty <= 1 && styles.qtyBtnDisabled]}
@@ -394,15 +396,15 @@ export default function ItemDetailScreen() {
             {addedAnim ? (
               <View style={styles.addedRow}>
                 <Ionicons name="checkmark-circle" size={22} color="#fff" />
-                <Text style={styles.addBtnText}>Ditambahkan!</Text>
+                <Text style={styles.addBtnText}>{t('item.added')}</Text>
               </View>
             ) : item.soldOut ? (
-              <Text style={styles.addBtnText}>Stok Habis</Text>
+              <Text style={styles.addBtnText}>{t('item.outOfStock')}</Text>
             ) : missingGroup ? (
-              <Text style={styles.addBtnText}>Pilih {groupLabel(missingGroup).toLowerCase()} dulu</Text>
+              <Text style={styles.addBtnText}>{groupLabel(missingGroup) === t('item.options') ? t('item.chooseOne') : t('item.chooseFirst', { label: groupLabel(missingGroup).toLowerCase() })}</Text>
             ) : (
               <Text style={styles.addBtnText}>
-                Tambah ke Keranjang — {fmtPrice(total)}
+                {t('item.addToCart', { price: fmtPrice(total) })}
               </Text>
             )}
           </LinearGradient>

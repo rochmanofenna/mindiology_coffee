@@ -1,6 +1,7 @@
 // components/SectionHeader.tsx — Section title + optional "Lihat semua" link
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Colors, Font } from '@/constants/theme';
+import { useLang } from '@/i18n';
 
 interface Props {
   title: string;
@@ -8,7 +9,9 @@ interface Props {
   seeAllText?: string;
 }
 
-export function SectionHeader({ title, onSeeAll, seeAllText = 'Lihat semua' }: Props) {
+export function SectionHeader({ title, onSeeAll, seeAllText }: Props) {
+  const { t } = useLang();
+  seeAllText = seeAllText ?? t('common.seeAll');
   return (
     <View style={styles.row}>
       <Text style={styles.title}>{title}</Text>

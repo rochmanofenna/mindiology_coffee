@@ -10,11 +10,13 @@ import { MenuItemRow } from '@/components/MenuItemRow';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { titleCase } from '@/utils/formatting';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLang } from '@/i18n';
 
 export default function MenuScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { quickAdd, cartCount, subtotal } = useCart();
+  const { t } = useLang();
   const { loading, error, reload, tabGroups, menu, allItems } = useBranch();
   // Optional ?cat=<categoryKey> (from Home's category chips) jumps to that section.
   const { cat } = useLocalSearchParams<{ cat?: string }>();
@@ -100,7 +102,7 @@ export default function MenuScreen() {
           <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
             <Ionicons name="close" size={22} color={Colors.text} />
           </TouchableOpacity>
-          <Text style={styles.title}>Menu</Text>
+          <Text style={styles.title}>{t('menu.title')}</Text>
           <View style={{ width: 36 }} />
         </View>
         <View style={styles.searchBox}>
@@ -108,7 +110,7 @@ export default function MenuScreen() {
           <TextInput
             value={search}
             onChangeText={setSearch}
-            placeholder="Cari menu..."
+            placeholder={t('menu.search')}
             placeholderTextColor={Colors.textSoft}
             style={styles.searchInput}
           />
@@ -126,9 +128,9 @@ export default function MenuScreen() {
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40 }}>
           <View style={styles.errorCard}>
             <Ionicons name="alert-circle" size={40} color={Colors.hibiscus} />
-            <Text style={styles.errorText}>Tidak bisa memuat data</Text>
+            <Text style={styles.errorText}>{t('common.loadError')}</Text>
             <TouchableOpacity style={styles.retryBtn} onPress={() => reload()}>
-              <Text style={styles.retryBtnText}>Coba Lagi</Text>
+              <Text style={styles.retryBtnText}>{t('common.retry')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -147,7 +149,7 @@ export default function MenuScreen() {
             />
           )}
           ListHeaderComponent={
-            <Text style={styles.searchCount}>{searchResults.length} hasil untuk "{search}"</Text>
+            <Text style={styles.searchCount}>{t('menu.results', { n: searchResults.length, q: search })}</Text>
           }
           contentContainerStyle={[styles.listContent, cartCount > 0 && { paddingBottom: 160 }]}
           showsVerticalScrollIndicator={false}
@@ -197,7 +199,7 @@ export default function MenuScreen() {
               >
                 <View style={styles.sectionHeader}>
                   <Text style={styles.sectionTitle}>{sec.title}</Text>
-                  <Text style={styles.sectionCount}>{sec.items.length} item</Text>
+                  <Text style={styles.sectionCount}>{t('common.items', { n: sec.items.length })}</Text>
                 </View>
                 {sec.items.map(item => (
                   <MenuItemRow
@@ -221,7 +223,7 @@ export default function MenuScreen() {
             <View style={styles.cartBadge}>
               <Text style={styles.cartBadgeText}>{cartCount}</Text>
             </View>
-            <Text style={styles.cartBarLabel}>Lihat Keranjang</Text>
+            <Text style={styles.cartBarLabel}>{t('menu.viewCart')}</Text>
           </View>
           <Text style={styles.cartBarPrice}>{fmtPrice(subtotal)}</Text>
         </TouchableOpacity>

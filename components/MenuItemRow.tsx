@@ -6,6 +6,7 @@ import * as Haptics from 'expo-haptics';
 import { Colors, Font, Radius, Shadow } from '@/constants/theme';
 import { titleCase } from '@/utils/formatting';
 import type { AppMenuItem } from '@/services/api';
+import { useLang } from '@/i18n';
 
 interface Props {
   item: AppMenuItem;
@@ -15,6 +16,7 @@ interface Props {
 }
 
 export function MenuItemRow({ item, onTap, onAdd, fmtPrice }: Props) {
+  const { t } = useLang();
   const cardScale = useRef(new Animated.Value(1)).current;
   const addScale = useRef(new Animated.Value(1)).current;
   const hasImage = !!item.imageUrl;
@@ -55,7 +57,7 @@ export function MenuItemRow({ item, onTap, onAdd, fmtPrice }: Props) {
           </View>
           {item.rec && (
             <View style={styles.chefBadge}>
-              <Text style={styles.chefText}>CHEF PICK</Text>
+              <Text style={styles.chefText}>{t('item.chefPick')}</Text>
             </View>
           )}
           <Text style={styles.desc} numberOfLines={2}>{item.desc}</Text>
@@ -64,7 +66,7 @@ export function MenuItemRow({ item, onTap, onAdd, fmtPrice }: Props) {
           <Text style={styles.price}>{fmtPrice(item.price)}</Text>
           {item.soldOut ? (
             <View style={styles.habisBadge}>
-              <Text style={styles.habisText}>Habis</Text>
+              <Text style={styles.habisText}>{t('item.soldOut')}</Text>
             </View>
           ) : (
             <Animated.View style={{ transform: [{ scale: addScale }] }}>

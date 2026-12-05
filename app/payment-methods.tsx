@@ -10,6 +10,7 @@ import { Colors, Font, Spacing, Radius } from '@/constants/theme';
 import { useBranch } from '@/context/BranchContext';
 import { storageGet, storageSet } from '@/utils/cache';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLang } from '@/i18n';
 
 export const PREFERRED_PAYMENT_KEY = 'pref:payment_method';
 
@@ -17,6 +18,7 @@ export default function PaymentMethodsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { paymentMethods, branch } = useBranch();
+  const { t } = useLang();
   const [preferredId, setPreferredId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -35,14 +37,14 @@ export default function PaymentMethodsScreen() {
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
           <Ionicons name="chevron-back" size={22} color={Colors.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Metode Pembayaran</Text>
+        <Text style={styles.headerTitle}>{t('common.paymentMethods')}</Text>
         <View style={{ width: 36 }} />
       </View>
 
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
         {branch?.branchName ? (
           <Text style={styles.sectionHint}>
-            Tersedia di {branch.branchName}
+            {t('paymethods.availableAt', { branch: branch.branchName })}
           </Text>
         ) : null}
 
@@ -51,9 +53,9 @@ export default function PaymentMethodsScreen() {
             <View style={styles.iconCircle}>
               <Ionicons name="card-outline" size={32} color={Colors.green} />
             </View>
-            <Text style={styles.emptyTitle}>Belum Ada Metode</Text>
+            <Text style={styles.emptyTitle}>{t('paymethods.noneTitle')}</Text>
             <Text style={styles.emptySubtitle}>
-              Metode pembayaran akan muncul saat kamu memilih cabang.
+              {t('paymethods.noneSub')}
             </Text>
           </View>
         ) : (
@@ -70,9 +72,9 @@ export default function PaymentMethodsScreen() {
                   <Ionicons name={method.icon as any} size={20} color={isSelected ? '#fff' : Colors.green} />
                 </View>
                 <View style={styles.cardBody}>
-                  <Text style={styles.cardName}>{method.name}</Text>
+                  <Text style={styles.cardName}>{method.id === 'cashier' ? t('pay.cashier') : method.name}</Text>
                   {!method.available ? (
-                    <Text style={styles.cardHint}>Mungkin tidak tersedia saat ini</Text>
+                    <Text style={styles.cardHint}>{t('paymethods.maybeUnavailable')}</Text>
                   ) : null}
                 </View>
                 {isSelected ? (
@@ -88,7 +90,7 @@ export default function PaymentMethodsScreen() {
         )}
 
         <Text style={styles.footerNote}>
-          Metode yang kamu pilih akan otomatis digunakan di halaman pembayaran. Kamu bisa mengubahnya kapan saja saat checkout.
+          {t('paymethods.footer')}
         </Text>
       </ScrollView>
     </View>

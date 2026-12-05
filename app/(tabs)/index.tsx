@@ -20,12 +20,13 @@ import { BranchBottomSheet } from '@/components/BranchBottomSheet';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { titleCase } from '@/utils/formatting';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLang, type StringKey } from '@/i18n';
 
-const LIVE_STATUS: Partial<Record<OrderStatus, { label: string; step: number }>> = {
-  waiting_payment: { label: 'Menunggu pembayaran', step: 0 },
-  received: { label: 'Pesanan diterima', step: 1 },
-  processing: { label: 'Sedang disiapkan', step: 2 },
-  ready: { label: 'Siap diambil', step: 3 },
+const LIVE_STATUS: Partial<Record<OrderStatus, { label: StringKey; step: number }>> = {
+  waiting_payment: { label: 'live.waitingPayment', step: 0 },
+  received: { label: 'live.received', step: 1 },
+  processing: { label: 'live.processing', step: 2 },
+  ready: { label: 'live.ready', step: 3 },
 };
 
 function RecCard({ item, onTap, onAdd }: { item: any; onTap: () => void; onAdd: () => void }) {
@@ -75,6 +76,7 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, updateName } = useAuth();
+  const { t } = useLang();
   const { activeOrders } = useOrder();
   const { quickAdd } = useCart();
   const { loading, error, allItems, branch, menu, tabGroups, reload, setBranchCode, currentBranchCode, isOpen, todayHours, opensLabel } = useBranch();
@@ -96,7 +98,7 @@ export default function HomeScreen() {
   const liveOrder = activeOrders.find(o => LIVE_STATUS[o.status]);
   const live = !liveOrder ? undefined
     : isCashierOrder(liveOrder) && liveOrder.status === 'received'
-      ? { label: 'Tunjukkan QR ke kasir', step: 0 } // not on the POS until the cashier scans it
+      ? { label: 'live.showQr' as StringKey, step: 0 } // not on the POS until the cashier scans it
       : LIVE_STATUS[liveOrder.status];
 
   const store = STORES.find(s => s.branchCode === currentBranchCode);
@@ -152,11 +154,11 @@ export default function HomeScreen() {
       >
         <View style={styles.errorCard}>
           <Ionicons name="cloud-offline-outline" size={48} color={Colors.textSoft} />
-          <Text style={styles.errorTitle}>Oops, terjadi kesalahan</Text>
+          <Text style={styles.errorTitle}>{t('home.errorTitle')}</Text>
           <Text style={styles.errorDesc}>{error}</Text>
           <TouchableOpacity style={styles.errorRetryBtn} onPress={handleRefresh}>
             <Ionicons name="refresh" size={18} color="#fff" />
-            <Text style={styles.errorRetryText}>Coba Lagi</Text>
+            <Text style={styles.errorRetryText}>{t('common.retry')}</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -183,7 +185,7 @@ export default function HomeScreen() {
           <TouchableOpacity
             style={styles.roundBtn}
             onPress={tap(() => router.push('/barcode' as any))}
-            accessibilityLabel="Barcode member"
+            accessibilityLabel={t('home.memberBarcode')}
           >
             <Ionicons name="barcode-outline" size={20} color={Colors.green} />
           </TouchableOpacity>
@@ -197,18 +199,18 @@ export default function HomeScreen() {
             <Ionicons name="location-outline" size={18} color={Colors.green} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.branchLabel}>Ambil di</Text>
+            <Text style={styles.branchLabel}>{t('home.pickupAt')}</Text>
             <Text style={styles.branchName}>{branchDisplayName}</Text>
             {!isOpen ? (
-              <Text style={[styles.branchHours, { color: Colors.hibiscus }]}>Tutup{opensLabel ? ` · ${opensLabel}` : ''}</Text>
+              <Text style={[styles.branchHours, { color: Colors.hibiscus }]}>{t('home.closed')}{opensLabel ? ` · ${opensLabel}` : ''}</Text>
             ) : (todayHours || store?.hours) ? (
-              <Text style={styles.branchHours}>Buka · {todayHours || store?.hours} WIB</Text>
+              <Text style={styles.branchHours}>{t('home.openHours', { hours: todayHours || store?.hours || '' })}</Text>
             ) : null}
           </View>
           <Ionicons name="chevron-forward" size={18} color={Colors.textSoft} />
         </TouchableOpacity>
         <TouchableOpacity style={styles.orderBtn} onPress={tap(() => router.push('/menu' as any))} activeOpacity={0.85}>
-          <Text style={styles.orderBtnText}>{isOpen ? 'Pesan Sekarang' : 'Lihat Menu'}</Text>
+          <Text style={styles.orderBtnText}>{isOpen ? t('common.orderNow') : t('common.seeMenu')}</Text>
           <Ionicons name="arrow-forward" size={18} color="#fff" />
         </TouchableOpacity>
       </View>
@@ -223,9 +225,9 @@ export default function HomeScreen() {
           <View style={styles.liveTop}>
             <View style={{ flex: 1 }}>
               <Text style={styles.liveEyebrow}>
-                Pesanan aktif{liveOrder.queueNum ? ` · ${liveOrder.queueNum}` : ''}
+                {t('home.activeOrder')}{liveOrder.queueNum ? ` · ${liveOrder.queueNum}` : ''}
               </Text>
-              <Text style={styles.liveTitle}>{live.label}</Text>
+              <Text style={styles.liveTitle}>{t(live.label)}</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color="#9CCFC6" />
           </View>
@@ -257,9 +259,9 @@ export default function HomeScreen() {
         {/* ── Chef picks ── */}
         <View style={styles.section}>
           <View style={styles.sectionHead}>
-            <Text style={styles.sectionTitle}>Rekomendasi Chef</Text>
+            <Text style={styles.sectionTitle}>{t('home.chefPicks')}</Text>
             <TouchableOpacity onPress={tap(() => router.push('/menu' as any))} hitSlop={10}>
-              <Text style={styles.sectionLink}>Lihat menu</Text>
+              <Text style={styles.sectionLink}>{t('home.seeMenuLink')}</Text>
             </TouchableOpacity>
           </View>
           {loading ? (
@@ -284,16 +286,16 @@ export default function HomeScreen() {
           {CONFIG.RESERVATIONS_ENABLED && (<View style={{ flex: 1 }}>
             <PressableCard style={styles.moreCard} onPress={() => router.push('/reservation' as any)} haptic>
             <Ionicons name="calendar-outline" size={22} color={Colors.green} />
-            <Text style={styles.moreTitle}>Reservasi</Text>
-            <Text style={styles.moreSub}>Pesan meja</Text>
+            <Text style={styles.moreTitle}>{t('home.reservation')}</Text>
+            <Text style={styles.moreSub}>{t('home.bookTable')}</Text>
             </PressableCard>
           </View>)}
           {user?.esbLinked ? (
             <View style={{ flex: 1 }}>
               <PressableCard style={styles.moreCard} onPress={() => router.push('/barcode' as any)} haptic>
               <Ionicons name="star-outline" size={22} color={Colors.green} />
-              <Text style={styles.moreTitle}>Member</Text>
-              <Text style={styles.moreSub}>Poin & barcode</Text>
+              <Text style={styles.moreTitle}>{t('home.member')}</Text>
+              <Text style={styles.moreSub}>{t('home.pointsBarcode')}</Text>
               </PressableCard>
             </View>
           ) : null}
@@ -313,13 +315,13 @@ export default function HomeScreen() {
       <Modal visible={showNamePrompt} transparent animationType="fade">
         <View style={styles.nameOverlay}>
           <View style={styles.nameCard}>
-            <Text style={styles.nameTitle}>Selamat Datang!</Text>
-            <Text style={styles.nameSubtitle}>Siapa nama kamu?</Text>
+            <Text style={styles.nameTitle}>{t('home.welcome')}</Text>
+            <Text style={styles.nameSubtitle}>{t('home.whatName')}</Text>
             <TextInput
               style={styles.nameInput}
               value={nameInput}
               onChangeText={setNameInput}
-              placeholder="Masukkan nama"
+              placeholder={t('home.enterName')}
               placeholderTextColor={Colors.textSoft + '88'}
               autoFocus
               returnKeyType="done"
@@ -330,10 +332,10 @@ export default function HomeScreen() {
               onPress={handleNameSubmit}
               disabled={!nameInput.trim()}
             >
-              <Text style={styles.nameBtnText}>Lanjutkan</Text>
+              <Text style={styles.nameBtnText}>{t('common.continue')}</Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={() => setShowNamePrompt(false)} style={{ marginTop: 12 }}>
-              <Text style={styles.nameSkip}>Nanti saja</Text>
+              <Text style={styles.nameSkip}>{t('home.later')}</Text>
             </TouchableOpacity>
           </View>
         </View>

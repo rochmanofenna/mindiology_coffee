@@ -26,6 +26,7 @@ import { titleCase } from '@/utils/formatting';
 import type { PaymentMethod } from '@/constants/payments';
 import { useBranch } from '@/context/BranchContext';
 import { useCart, unitPrice, missingChoice, type CartItem } from '@/context/CartContext';
+import { useLang, type StringKey } from '@/i18n';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/AuthContext';
 import { saveOrder, calculateTotal, getPromotions, checkItems, validatePromoPayment, checkDeliveryDistance, getCourierCost, createCashierOrder } from '@/services/api';
@@ -63,6 +64,7 @@ function OrderConfirmation({
   onTrack: () => void;
   onHome: () => void;
 }) {
+  const { t } = useLang();
   const scaleAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -89,14 +91,14 @@ function OrderConfirmation({
         <Ionicons name="checkmark" size={40} color="#fff" />
       </Animated.View>
 
-      <Text style={confirmStyles.title}>Pesanan Diterima!</Text>
-      <Text style={confirmStyles.subtitle}>Pesanan akan siap dalam ~15 menit</Text>
-      <Text style={confirmStyles.points}>+{points} reward poin</Text>
+      <Text style={confirmStyles.title}>{t('confirm.title')}</Text>
+      <Text style={confirmStyles.subtitle}>{t('confirm.subtitle')}</Text>
+      <Text style={confirmStyles.points}>{t('confirm.points', { n: points })}</Text>
 
       {/* Queue number (if available) */}
       {queueNum ? (
         <View style={confirmStyles.queueBadge}>
-          <Text style={confirmStyles.queueLabel}>Nomor Antrian</Text>
+          <Text style={confirmStyles.queueLabel}>{t('confirm.queue')}</Text>
           <Text style={confirmStyles.queueNum}>{queueNum}</Text>
         </View>
       ) : null}
@@ -104,7 +106,7 @@ function OrderConfirmation({
       {/* QR Code for Pay at Cashier */}
       {qrData ? (
         <View style={confirmStyles.qrContainer}>
-          <Text style={confirmStyles.qrLabel}>Tunjukkan ke Kasir</Text>
+          <Text style={confirmStyles.qrLabel}>{t('confirm.showCashier')}</Text>
           <View style={confirmStyles.qrBox}>
             <QRCode value={qrData} size={180} backgroundColor="#fff" color={Colors.text} />
           </View>
@@ -127,12 +129,12 @@ function OrderConfirmation({
         <View style={confirmStyles.divider} />
 
         <View style={confirmStyles.receiptRow}>
-          <Text style={confirmStyles.totalLabel}>Total</Text>
+          <Text style={confirmStyles.totalLabel}>{t('common.total')}</Text>
           <Text style={confirmStyles.totalVal}>{fmtPrice(total)}</Text>
         </View>
 
         <View style={[confirmStyles.receiptRow, { marginTop: 6 }]}>
-          <Text style={confirmStyles.modeLabel}>Mode</Text>
+          <Text style={confirmStyles.modeLabel}>{t('confirm.mode')}</Text>
           <Text style={confirmStyles.modeVal}>{modeLabel}</Text>
         </View>
       </View>
@@ -144,14 +146,14 @@ function OrderConfirmation({
             colors={[Colors.green, Colors.greenDeep]}
             style={confirmStyles.primaryBtn}
           >
-            <Text style={confirmStyles.primaryBtnText}>Lacak Pesanan</Text>
+            <Text style={confirmStyles.primaryBtnText}>{t('common.trackOrder')}</Text>
           </LinearGradient>
         </TouchableOpacity>
       )}
 
       {/* Secondary: home */}
       <TouchableOpacity activeOpacity={0.8} onPress={onHome} style={confirmStyles.secondaryBtn}>
-        <Text style={confirmStyles.secondaryBtnText}>Kembali ke Beranda</Text>
+        <Text style={confirmStyles.secondaryBtnText}>{t('common.backHome')}</Text>
       </TouchableOpacity>
     </ScrollView>
   );
@@ -172,6 +174,7 @@ export default function CartScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useAuth();
+  const { t } = useLang();
   const { cart, updateQty, removeItem, clearCart, subtotal, subtotalRupiah } = useCart();
   const { taxRate, serviceRate, branch: branchData, currentBranchCode, paymentMethods: branchPaymentMethods, isOpen: branchOpen, opensLabel, refreshOpenStatus, allItems } = useBranch();
   // Check required choices against the live menu — carts saved before the picker existed have no `packages`.
@@ -295,10 +298,10 @@ export default function CartScreen() {
           { geometry: { location: loc }, formatted_address: description }
         );
       } else {
-        setDeliveryError('Tidak bisa mendapatkan koordinat alamat.');
+        setDeliveryError(t('cart.noCoords'));
       }
     } catch {
-      setDeliveryError('Gagal memuat detail alamat.');
+      setDeliveryError(t('cart.addressFailed'));
     }
   };
 
@@ -401,10 +404,10 @@ export default function CartScreen() {
 
   // Handlers ---------------------------------------------------------------
   const handleClearCart = () => {
-    Alert.alert('Hapus Semua', 'Yakin ingin mengosongkan keranjang?', [
-      { text: 'Batal', style: 'cancel' },
+    Alert.alert(t('cart.clearAll'), t('cart.clearConfirm'), [
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: 'Hapus',
+        text: t('common.delete'),
         style: 'destructive',
         onPress: () => {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
@@ -441,7 +444,7 @@ export default function CartScreen() {
     const address = data.description || details?.formatted_address || '';
 
     if (!lat || !lng) {
-      setDeliveryError('Tidak bisa mendapatkan koordinat alamat.');
+      setDeliveryError(t('cart.noCoords'));
       return;
     }
 
@@ -476,7 +479,7 @@ export default function CartScreen() {
       setDeliveryCourierID(courierId);
       setDeliveryChecked(true);
     } catch (err: any) {
-      setDeliveryError(err?.message || 'Gagal mengecek jangkauan delivery.');
+      setDeliveryError(err?.message || t('cart.rangeFailed'));
     } finally {
       setDeliveryLoading(false);
     }
@@ -497,10 +500,10 @@ export default function CartScreen() {
         setShowPromo(false);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       } else {
-        Alert.alert('Promo Tidak Valid', 'Kode promo tidak berlaku untuk pesanan ini.');
+        Alert.alert(t('cart.promoInvalid'), t('cart.promoNotApplicable'));
       }
     } catch (err: any) {
-      Alert.alert('Gagal', err?.message || 'Kode promo tidak ditemukan.');
+      Alert.alert(t('common.failed'), err?.message || t('cart.promoNotFound'));
     } finally {
       setPromoLoading(false);
     }
@@ -517,9 +520,9 @@ export default function CartScreen() {
 
     if (!user) {
       checkoutLockRef.current = false;
-      Alert.alert('Sign In Required', 'Please sign in first to place an order.', [
-        { text: 'Sign In', onPress: () => router.push('/auth/welcome' as any) },
-        { text: 'Cancel', style: 'cancel' },
+      Alert.alert(t('cart.signInRequired'), t('cart.signInToOrder'), [
+        { text: t('common.signIn'), onPress: () => router.push('/auth/welcome' as any) },
+        { text: t('common.cancel'), style: 'cancel' },
       ]);
       return;
     }
@@ -539,9 +542,9 @@ export default function CartScreen() {
     // can proceed with empty authkey (company token covers auth at the order endpoint).
     if (!user.authkey && user.loginMethod !== 'apple') {
       checkoutLockRef.current = false;
-      Alert.alert('Session Expired', 'Please sign in again to place an order.', [
-        { text: 'Sign In', onPress: () => router.push('/auth/welcome' as any) },
-        { text: 'Cancel', style: 'cancel' },
+      Alert.alert(t('cart.sessionExpired'), t('cart.signInAgain'), [
+        { text: t('common.signIn'), onPress: () => router.push('/auth/welcome' as any) },
+        { text: t('common.cancel'), style: 'cancel' },
       ]);
       return;
     }
@@ -560,7 +563,7 @@ export default function CartScreen() {
         const modeEntry = branchData?.orderModes?.find(m => m.type === orderMode);
         const visitPurposeID = modeEntry?.visitPurposeID;
         if (!visitPurposeID) {
-          throw new Error(`Mode ${orderMode} tidak tersedia di cabang ini`);
+          throw new Error(t('cart.modeUnavailable'));
         }
         const phoneFormatted = (user?.phone || '').replace(/^\+/, '');
         const now = Date.now();
@@ -608,7 +611,7 @@ export default function CartScreen() {
           const qrData = cashierResult.qrData || cashierResult.data?.qrData || '';
           orderId = cashierResult.orderID || cashierResult.data?.orderID || '';
           queueNum = cashierResult.queueNum || cashierResult.data?.queueNum || '';
-          if (!qrData || !orderId) throw new Error('Gagal membuat pesanan Bayar di Kasir');
+          if (!qrData || !orderId) throw new Error(t('cart.cashierFailed'));
 
           addActiveOrder({
             orderId,
@@ -664,7 +667,7 @@ export default function CartScreen() {
         const calcResult = await calculateTotal(currentBranchCode, calcPayload);
         const grandTotal = calcResult.grandTotal ?? calcResult.data?.grandTotal;
         const roundingTotal = calcResult.roundingTotal ?? calcResult.data?.roundingTotal ?? 0;
-        if (!grandTotal) throw new Error('Gagal menghitung total pesanan');
+        if (!grandTotal) throw new Error(t('cart.totalFailed'));
         // ESB formula: amount = grandTotal - roundingTotal (roundingTotal is negative)
         const esbAmount = grandTotal - roundingTotal;
 
@@ -802,19 +805,19 @@ export default function CartScreen() {
 
       if (isRateLimit) {
         setCooldownSeconds(30);
-        Alert.alert('Tunggu Sebentar', 'Tunggu beberapa saat sebelum memesan lagi.', [{ text: 'OK' }]);
+        Alert.alert(t('cart.waitTitle'), t('cart.waitBody'), [{ text: t('common.ok') }]);
       } else if (isServerError) {
         const newRetryCount = retryCount + 1;
         setRetryCount(newRetryCount);
         if (newRetryCount >= 3) {
           setRetryCount(0);
-          Alert.alert('Gagal Terhubung', 'Server sedang bermasalah. Silakan coba lagi nanti.', [{ text: 'OK' }]);
+          Alert.alert(t('cart.connectFailed'), t('cart.serverDown'), [{ text: t('common.ok') }]);
         } else {
           setCooldownSeconds(3);
-          Alert.alert('Terjadi Kesalahan Server', `Coba lagi dalam 3 detik (percobaan ${newRetryCount}/3)`, [{ text: 'OK' }]);
+          Alert.alert(t('cart.serverError'), t('cart.retryIn', { n: newRetryCount }), [{ text: t('common.ok') }]);
         }
       } else {
-        Alert.alert('Gagal Memproses Pesanan', msg || 'Terjadi kesalahan', [{ text: 'OK' }]);
+        Alert.alert(t('cart.orderFailed'), msg || t('cart.genericError'), [{ text: t('common.ok') }]);
       }
     } finally {
       checkoutLockRef.current = false;
@@ -867,8 +870,8 @@ export default function CartScreen() {
           <Ionicons name="bag-outline" size={44} color="#fff" />
         </LinearGradient>
 
-        <Text style={styles.emptyTitle}>Keranjang kosong</Text>
-        <Text style={styles.emptySubtitle}>Yuk mulai pesan!</Text>
+        <Text style={styles.emptyTitle}>{t('cart.emptyTitle')}</Text>
+        <Text style={styles.emptySubtitle}>{t('cart.emptySub')}</Text>
 
         <TouchableOpacity
           activeOpacity={0.8}
@@ -879,7 +882,7 @@ export default function CartScreen() {
             colors={[Colors.green, Colors.greenDeep]}
             style={styles.emptyBtn}
           >
-            <Text style={styles.emptyBtnText}>Lihat Menu</Text>
+            <Text style={styles.emptyBtnText}>{t('common.seeMenu')}</Text>
           </LinearGradient>
         </TouchableOpacity>
       </View>
@@ -907,10 +910,10 @@ export default function CartScreen() {
             <Ionicons name="chevron-back" size={22} color={Colors.text} />
           </TouchableOpacity>
 
-          <Text style={styles.headerTitle}>Keranjang</Text>
+          <Text style={styles.headerTitle}>{t('cart.title')}</Text>
 
           <TouchableOpacity onPress={handleClearCart} hitSlop={8}>
-            <Text style={styles.clearText}>Hapus Semua</Text>
+            <Text style={styles.clearText}>{t('cart.clearAll')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -919,7 +922,7 @@ export default function CartScreen() {
           <View style={styles.closedBanner}>
             <Ionicons name="time-outline" size={18} color={Colors.greenDeep} />
             <Text style={styles.closedBannerText}>
-              Cabang ini sedang tutup, jadi pesanan belum bisa dikirim.{opensLabel ? ` ${opensLabel}.` : ''}
+              {t('cart.closedBanner')}{opensLabel ? ` ${opensLabel}.` : ''}
             </Text>
           </View>
         )}
@@ -965,7 +968,7 @@ export default function CartScreen() {
               style={styles.tableInput}
               value={tableNumber}
               onChangeText={setTableNumber}
-              placeholder="Nomor meja (contoh: 5)"
+              placeholder={t('cart.tablePlaceholder')}
               placeholderTextColor={Colors.textSoft + '88'}
               keyboardType="default"
               returnKeyType="done"
@@ -976,12 +979,12 @@ export default function CartScreen() {
         {/* ---- Delivery Address ---- */}
         {orderMode === 'delivery' && (
           <View style={styles.deliverySection}>
-            <Text style={styles.deliveryTitle}>Alamat Pengiriman</Text>
+            <Text style={styles.deliveryTitle}>{t('cart.deliveryAddress')}</Text>
             <TextInput
               style={[styles.deliveryInput, deliveryError ? { borderColor: Colors.hibiscus } : null]}
               value={addressQuery}
               onChangeText={handleAddressSearch}
-              placeholder="Cari alamat..."
+              placeholder={t('cart.searchAddress')}
               placeholderTextColor={Colors.textSoft + '88'}
               returnKeyType="search"
             />
@@ -1008,7 +1011,7 @@ export default function CartScreen() {
 
             {deliveryLoading && (
               <View style={styles.deliveryStatus}>
-                <Text style={styles.deliveryStatusText}>Mengecek jangkauan...</Text>
+                <Text style={styles.deliveryStatusText}>{t('cart.checkingRange')}</Text>
               </View>
             )}
 
@@ -1023,7 +1026,7 @@ export default function CartScreen() {
               <View style={styles.deliverySuccessRow}>
                 <Ionicons name="checkmark-circle" size={16} color={Colors.green} />
                 <Text style={styles.deliverySuccessText}>
-                  Ongkir: Rp {deliveryFee.toLocaleString('id-ID')}
+                  {t('cart.deliveryFee')}: Rp {deliveryFee.toLocaleString('id-ID')}
                 </Text>
               </View>
             )}
@@ -1034,7 +1037,7 @@ export default function CartScreen() {
         {!CONFIG.REAL_ORDERS_ENABLED && __DEV__ && (
           <View style={styles.stagingBanner}>
             <Ionicons name="flask-outline" size={14} color="#92400E" />
-            <Text style={styles.stagingText}>Mode Staging — Pesanan disimulasikan</Text>
+            <Text style={styles.stagingText}>{t('cart.staging')}</Text>
           </View>
         )}
 
@@ -1042,7 +1045,7 @@ export default function CartScreen() {
         <View style={styles.branchRow}>
           <Ionicons name="location" size={14} color={Colors.green} />
           <Text style={styles.branchName} numberOfLines={1}>
-            {branchData?.branchName || 'Memuat...'}
+            {branchData?.branchName || t('common.loading')}
           </Text>
         </View>
 
@@ -1072,7 +1075,7 @@ export default function CartScreen() {
                 {lineMissingChoice(item) ? (
                   <TouchableOpacity onPress={() => { removeItem(i); router.push(`/item/${item.id}` as any); }}>
                     <Text style={[styles.cardNotes, { color: Colors.hibiscus, fontStyle: 'normal' }]}>
-                      Pilihan belum dipilih · ketuk untuk memilih
+                      {t('cart.missingChoice')}
                     </Text>
                   </TouchableOpacity>
                 ) : null}
@@ -1119,7 +1122,7 @@ export default function CartScreen() {
         <View style={styles.breakdownCard}>
           {/* Subtotal */}
           <View style={styles.breakdownRow}>
-            <Text style={styles.breakdownLabel}>Subtotal</Text>
+            <Text style={styles.breakdownLabel}>{t('common.subtotal')}</Text>
             <Text style={styles.breakdownValue}>{fmtPrice(subtotal)}</Text>
           </View>
 
@@ -1144,7 +1147,7 @@ export default function CartScreen() {
           {/* Delivery fee (if delivery mode) */}
           {orderMode === 'delivery' && deliveryFee > 0 && (
             <View style={styles.breakdownRow}>
-              <Text style={styles.breakdownLabel}>Ongkos Kirim</Text>
+              <Text style={styles.breakdownLabel}>{t('cart.shipping')}</Text>
               <Text style={styles.breakdownValue}>{fmtPrice(deliveryFeeK)}</Text>
             </View>
           )}
@@ -1152,7 +1155,7 @@ export default function CartScreen() {
           {/* Discount row (if voucher applied) */}
           {appliedVoucher && (
             <View style={styles.breakdownRow}>
-              <Text style={styles.breakdownLabel}>Diskon ({appliedVoucher.name})</Text>
+              <Text style={styles.breakdownLabel}>{t('cart.discountNamed', { name: appliedVoucher.name })}</Text>
               <Text style={[styles.breakdownValue, { color: Colors.hibiscus }]}>-{fmtPrice(appliedVoucher.discount)}</Text>
             </View>
           )}
@@ -1162,14 +1165,14 @@ export default function CartScreen() {
 
           {/* Total */}
           <View style={styles.breakdownRow}>
-            <Text style={styles.totalLabel}>Total</Text>
+            <Text style={styles.totalLabel}>{t('common.total')}</Text>
             <Text style={styles.totalValue}>{fmtPrice(total)}</Text>
           </View>
         </View>
 
         {/* ---- Payment Method Selection ---- */}
         <View style={styles.paymentSection}>
-          <Text style={styles.paymentTitle}>Metode Pembayaran</Text>
+          <Text style={styles.paymentTitle}>{t('common.paymentMethods')}</Text>
           {availablePayments.map((method) => (
             <TouchableOpacity
               key={method.id}
@@ -1179,7 +1182,7 @@ export default function CartScreen() {
               <View style={styles.paymentIcon}>
                 <Ionicons name={method.icon as any} size={20} color={paymentMethod === method.id ? Colors.green : Colors.textSoft} />
               </View>
-              <Text style={styles.paymentName}>{method.name}</Text>
+              <Text style={styles.paymentName}>{method.id === 'cashier' ? t('pay.cashier') : method.name}</Text>
               {paymentMethod === method.id && <Ionicons name="checkmark-circle" size={20} color={Colors.green} />}
             </TouchableOpacity>
           ))}
@@ -1190,7 +1193,7 @@ export default function CartScreen() {
           <TouchableOpacity style={styles.promoToggle} onPress={() => setShowPromo(!showPromo)}>
             <Ionicons name="pricetag-outline" size={18} color={Colors.green} />
             <Text style={styles.promoToggleText}>
-              {appliedVoucher ? `Promo: ${appliedVoucher.name}` : 'Punya kode promo?'}
+              {appliedVoucher ? t('cart.promoApplied', { name: appliedVoucher.name }) : t('cart.havePromo')}
             </Text>
             {appliedVoucher ? (
               <TouchableOpacity onPress={() => setAppliedVoucher(null)}>
@@ -1207,7 +1210,7 @@ export default function CartScreen() {
                 style={styles.promoInput}
                 value={promoCode}
                 onChangeText={setPromoCode}
-                placeholder="Masukkan kode promo"
+                placeholder={t('cart.enterPromo')}
                 placeholderTextColor={Colors.textSoft + '88'}
                 autoCapitalize="characters"
               />
@@ -1216,14 +1219,14 @@ export default function CartScreen() {
                 onPress={handleApplyPromo}
                 disabled={!promoCode || promoLoading}
               >
-                <Text style={styles.promoApplyText}>{promoLoading ? '...' : 'Terapkan'}</Text>
+                <Text style={styles.promoApplyText}>{promoLoading ? '...' : t('cart.apply')}</Text>
               </TouchableOpacity>
             </View>
           )}
 
           {appliedVoucher && (
             <View style={styles.discountRow}>
-              <Text style={styles.discountLabel}>Diskon</Text>
+              <Text style={styles.discountLabel}>{t('cart.discount')}</Text>
               <Text style={styles.discountVal}>-{fmtPrice(appliedVoucher.discount)}</Text>
             </View>
           )}
@@ -1250,7 +1253,7 @@ export default function CartScreen() {
             ]}
           >
             <Text style={styles.checkoutBtnText}>
-              {!branchOpen ? 'Cabang Sedang Tutup' : hasMissingChoice ? 'Lengkapi pilihan menu' : loading ? 'Memproses...' : cooldownSeconds > 0 ? `Tunggu ${cooldownSeconds}s...` : `Pesan Sekarang \u2014 ${fmtPrice(total)}`}
+              {!branchOpen ? t('cart.branchClosed') : hasMissingChoice ? t('cart.completeChoices') : loading ? t('cart.processing') : cooldownSeconds > 0 ? t('cart.waitSeconds', { n: cooldownSeconds }) : t('cart.orderNowPrice', { price: fmtPrice(total) })}
             </Text>
           </LinearGradient>
         </TouchableOpacity>

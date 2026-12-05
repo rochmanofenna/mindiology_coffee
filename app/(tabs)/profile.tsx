@@ -13,20 +13,22 @@ import { useAuth } from '@/context/AuthContext';
 import { useOrder } from '@/context/OrderContext';
 import { STORES } from '@/constants/stores';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLang, type StringKey } from '@/i18n';
 
-type SettingItem = { label: string; icon: keyof typeof Ionicons.glyphMap; route?: string; action?: 'support' | 'privacy'; key?: string };
+type SettingItem = { label: StringKey; icon: keyof typeof Ionicons.glyphMap; route?: string; action?: 'support' | 'privacy'; key?: string };
 
 const SETTINGS: SettingItem[] = [
-  { label: 'Barcode Member', icon: 'barcode-outline', route: '/barcode', key: 'barcode' },
-  { label: 'Riwayat Pesanan', icon: 'receipt-outline', route: '/(tabs)/order' },
-  { label: 'Reservasi', icon: 'calendar-outline', route: '/reservation', key: 'reservation' },
-  { label: 'Metode Pembayaran', icon: 'card-outline', route: '/payment-methods' },
-  { label: 'Lokasi Tersimpan', icon: 'location-outline', route: '/saved-locations', key: 'locations' },
-  { label: 'Bantuan', icon: 'help-circle-outline', action: 'support' },
-  { label: 'Kebijakan Privasi', icon: 'shield-checkmark-outline', action: 'privacy' },
+  { label: 'profile.memberBarcode', icon: 'barcode-outline', route: '/barcode', key: 'barcode' },
+  { label: 'common.orderHistory', icon: 'receipt-outline', route: '/(tabs)/order' },
+  { label: 'home.reservation', icon: 'calendar-outline', route: '/reservation', key: 'reservation' },
+  { label: 'common.paymentMethods', icon: 'card-outline', route: '/payment-methods' },
+  { label: 'profile.savedLocations', icon: 'location-outline', route: '/saved-locations', key: 'locations' },
+  { label: 'common.help', icon: 'help-circle-outline', action: 'support' },
+  { label: 'common.privacy', icon: 'shield-checkmark-outline', action: 'privacy' },
 ];
 
 type TierKey = 'Perunggu' | 'Perak' | 'Emas';
+const TIER_LABEL: Record<TierKey, StringKey> = { Perunggu: 'tier.bronze', Perak: 'tier.silver', Emas: 'tier.gold' };
 
 const TIER_GRADIENTS: Record<TierKey, [string, string]> = {
   Perunggu: ['#CD7F32', '#E8B878'],
@@ -44,6 +46,7 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, logout, deleteAccount } = useAuth();
+  const { t, lang, setLang } = useLang();
   const { orderHistory, fetchHistory, activeOrders } = useOrder();
   const points = user?.points || 0;
   const tier: TierKey = user?.tier || 'Perunggu';
@@ -60,9 +63,9 @@ export default function ProfileScreen() {
 
   const handleSettingPress = (item: SettingItem) => {
     if (item.key === 'barcode' && !user) {
-      Alert.alert('Login Diperlukan', 'Silakan login terlebih dahulu untuk melihat barcode member.', [
-        { text: 'Batal', style: 'cancel' },
-        { text: 'Login', onPress: () => router.replace('/auth/welcome' as any) },
+      Alert.alert(t('profile.signInRequired'), t('profile.signInForBarcode'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('common.signIn'), onPress: () => router.replace('/auth/welcome' as any) },
       ]);
       return;
     }
@@ -74,7 +77,7 @@ export default function ProfileScreen() {
     if (item.action === 'support') {
       // In-app support page (works without a configured Mail account)
       WebBrowser.openBrowserAsync(SUPPORT_URL).catch(() => Linking.openURL(SUPPORT_URL).catch(() => {
-        Alert.alert('Bantuan', 'Hubungi kami di hello@kamarasan.app');
+        Alert.alert(t('common.help'), t('profile.contactUs'));
       }));
       return;
     }
@@ -90,12 +93,12 @@ export default function ProfileScreen() {
 
   const handleDeleteAccount = () => {
     Alert.alert(
-      'Hapus Akun',
-      'Akun kamu dan semua data yang tersimpan di perangkat ini akan dihapus, dan kamu akan keluar. Tindakan ini tidak dapat dibatalkan.\n\nUntuk menghapus riwayat pesanan yang tercatat di kasir kami, kirim email ke hello@kamarasan.app.',
+      t('profile.deleteAccount'),
+      t('profile.deleteConfirm'),
       [
-        { text: 'Batal', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Hapus Akun',
+          text: t('profile.deleteAccount'),
           style: 'destructive',
           onPress: async () => {
             try {
@@ -104,7 +107,7 @@ export default function ProfileScreen() {
             } catch (err: any) {
               if (err?.code === 'ERR_REQUEST_CANCELED') return; // user backed out of the Apple prompt
               Sentry.captureException(err, { tags: { context: 'delete_account' } });
-              Alert.alert('Gagal', 'Terjadi kesalahan saat menghapus akun. Silakan coba lagi.');
+              Alert.alert(t('common.failed'), t('profile.deleteFailed'));
             }
           },
         },
@@ -115,7 +118,7 @@ export default function ProfileScreen() {
   return (
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <Text style={styles.title}>Profil</Text>
+        <Text style={styles.title}>{t('tab.profile')}</Text>
       </View>
 
       {/* Avatar */}
@@ -129,24 +132,24 @@ export default function ProfileScreen() {
             </View>
           </LinearGradient>
         </View>
-        <Text style={styles.name}>{user?.name || 'Tamu'}</Text>
-        <Text style={styles.memberSince}>{user?.memberCode ? `Member ${user.memberCode}` : user?.phone ? `+${user.phone}` : user ? 'Masuk dengan Apple' : 'Belum login'}</Text>
+        <Text style={styles.name}>{user?.name || t('profile.guest')}</Text>
+        <Text style={styles.memberSince}>{user?.memberCode ? t('profile.memberCode', { code: user.memberCode }) : user?.phone ? `+${user.phone}` : user ? t('profile.signedInApple') : t('profile.notSignedIn')}</Text>
 
         {user?.esbLinked ? (
         <View style={styles.statRow}>
           <View style={styles.stat}>
             <Text style={styles.statNum}>{points}</Text>
-            <Text style={styles.statLabel}>POIN</Text>
+            <Text style={styles.statLabel}>{t('profile.points')}</Text>
           </View>
           <View style={styles.statDivider} />
           <View style={styles.stat}>
-            <Text style={[styles.statNum, { color: TIER_TEXT_COLORS[tier], fontSize: tier.length > 5 ? 18 : 28 }]} numberOfLines={1} adjustsFontSizeToFit>{tier}</Text>
-            <Text style={styles.statLabel}>TIER</Text>
+            <Text style={[styles.statNum, { color: TIER_TEXT_COLORS[tier], fontSize: tier.length > 5 ? 18 : 28 }]} numberOfLines={1} adjustsFontSizeToFit>{t(TIER_LABEL[tier] ?? 'tier.bronze')}</Text>
+            <Text style={styles.statLabel}>{t('profile.tier')}</Text>
           </View>
           <View style={styles.statDivider} />
           <View style={styles.stat}>
             <Text style={styles.statNum}>{user ? String(orderCount) : '0'}</Text>
-            <Text style={styles.statLabel}>PESANAN</Text>
+            <Text style={styles.statLabel}>{t('profile.orders')}</Text>
           </View>
         </View>
         ) : null}
@@ -154,6 +157,27 @@ export default function ProfileScreen() {
 
       {/* Settings */}
       <View style={styles.settingsList}>
+        {/* Language switch — applies everywhere immediately and is remembered */}
+        <View style={styles.settingRow}>
+          <View style={styles.settingIconWrap}>
+            <Ionicons name="language-outline" size={20} color={Colors.green} />
+          </View>
+          <Text style={styles.settingLabel}>{t('profile.language')}</Text>
+          <View style={styles.langSwitch} accessibilityRole="radiogroup">
+            {(['id', 'en'] as const).map(l => (
+              <TouchableOpacity
+                key={l}
+                style={[styles.langOption, lang === l && styles.langOptionActive]}
+                onPress={() => setLang(l)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: lang === l }}
+                accessibilityLabel={l === 'id' ? 'Bahasa Indonesia' : 'English'}
+              >
+                <Text style={[styles.langOptionText, lang === l && styles.langOptionTextActive]}>{l === 'id' ? 'ID' : 'EN'}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
         {SETTINGS.filter(item =>
           (item.key !== 'barcode' || !!user?.esbLinked) &&            // membership needs an ESB-linked account
           (item.key !== 'locations' || !!CONFIG.GOOGLE_PLACES_API_KEY) && // saved addresses only matter for delivery
@@ -163,7 +187,7 @@ export default function ProfileScreen() {
             <View style={styles.settingIconWrap}>
               <Ionicons name={item.icon as any} size={20} color={Colors.green} />
             </View>
-            <Text style={styles.settingLabel}>{item.label}</Text>
+            <Text style={styles.settingLabel}>{t(item.label)}</Text>
             <Ionicons name="chevron-forward" size={16} color={Colors.brownLight + '88'} />
           </TouchableOpacity>
         ))}
@@ -171,7 +195,7 @@ export default function ProfileScreen() {
 
       {/* Store Locations */}
       <View style={styles.storesSection}>
-        <Text style={styles.storesTitle}>Lokasi Kami</Text>
+        <Text style={styles.storesTitle}>{t('common.ourLocations')}</Text>
         {STORES.map((store, i) => (
           <View key={i} style={styles.storeCard}>
             <View style={styles.storeTop}>
@@ -192,7 +216,7 @@ export default function ProfileScreen() {
               <View style={styles.naviBtnCircle}>
                 <Ionicons name="navigate" size={14} color={Colors.green} />
               </View>
-              <Text style={styles.naviBtnText}>Navigasi</Text>
+              <Text style={styles.naviBtnText}>{t('common.navigate')}</Text>
             </TouchableOpacity>
           </View>
         ))}
@@ -202,14 +226,14 @@ export default function ProfileScreen() {
       {user && (
         <TouchableOpacity style={styles.deleteBtn} activeOpacity={0.7} onPress={handleDeleteAccount}>
           <Ionicons name="trash-outline" size={18} color={Colors.hibiscus} />
-          <Text style={styles.deleteText}>Hapus Akun</Text>
+          <Text style={styles.deleteText}>{t('profile.deleteAccount')}</Text>
         </TouchableOpacity>
       )}
 
       {/* Logout — guests see "Masuk" instead (same handler: clears guest mode, returns to welcome) */}
       <TouchableOpacity style={styles.logoutBtn} activeOpacity={0.7} onPress={handleLogout}>
         <Ionicons name={user ? 'log-out-outline' : 'log-in-outline'} size={18} color={user ? Colors.hibiscus : Colors.green} />
-        <Text style={[styles.logoutText, !user && { color: Colors.green }]}>{user ? 'Keluar' : 'Masuk'}</Text>
+        <Text style={[styles.logoutText, !user && { color: Colors.green }]}>{user ? t('profile.signOut') : t('common.signIn')}</Text>
       </TouchableOpacity>
 
       <Text style={styles.version}>Mindiology v{Constants.expoConfig?.version ?? '1.0.0'}</Text>
@@ -245,6 +269,11 @@ const styles = StyleSheet.create({
   settingRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#ECE7DC' },
   settingIconWrap: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.greenMint },
   settingLabel: { fontFamily: Font.medium, flex: 1, fontSize: 14, color: Colors.text },
+  langSwitch: { flexDirection: 'row', backgroundColor: '#ECE7DC', borderRadius: 10, padding: 3 },
+  langOption: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 8 },
+  langOptionActive: { backgroundColor: Colors.white, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.08, shadowRadius: 3, elevation: 1 },
+  langOptionText: { fontFamily: Font.semibold, fontSize: 13, color: Colors.textSoft },
+  langOptionTextActive: { color: Colors.green },
 
   // Stores
   storesSection: { paddingHorizontal: Spacing.xxl, marginTop: 28 },

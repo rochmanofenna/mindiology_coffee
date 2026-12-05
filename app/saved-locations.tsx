@@ -9,11 +9,13 @@ import { Colors, Font, Spacing, Radius } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { getUserAddresses, type UserAddress } from '@/services/api';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLang } from '@/i18n';
 
 export default function SavedLocationsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useAuth();
+  const { t } = useLang();
 
   const [addresses, setAddresses] = useState<UserAddress[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,7 +34,7 @@ export default function SavedLocationsScreen() {
       setAddresses(list);
     } catch (err: any) {
       Sentry.captureException(err, { tags: { context: 'saved_locations_fetch' } });
-      setError(err?.message || 'Gagal memuat lokasi tersimpan');
+      setError(err?.message || t('locations.loadFailed'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -56,7 +58,7 @@ export default function SavedLocationsScreen() {
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
           <Ionicons name="chevron-back" size={22} color={Colors.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Lokasi Tersimpan</Text>
+        <Text style={styles.headerTitle}>{t('profile.savedLocations')}</Text>
         <View style={{ width: 36 }} />
       </View>
 
@@ -65,11 +67,11 @@ export default function SavedLocationsScreen() {
           <View style={styles.iconCircle}>
             <Ionicons name="location-outline" size={32} color={Colors.green} />
           </View>
-          <Text style={styles.title}>Hubungkan Nomor Telepon</Text>
+          <Text style={styles.title}>{t('locations.linkPhoneTitle')}</Text>
           <Text style={styles.subtitle}>
             {user?.loginMethod === 'apple'
-              ? 'Hubungkan nomor telepon kamu di halaman checkout untuk melihat lokasi tersimpan.'
-              : 'Silakan login terlebih dahulu untuk melihat lokasi tersimpan.'}
+              ? t('locations.linkPhoneBody')
+              : t('locations.signInBody')}
           </Text>
           <TouchableOpacity
             style={styles.primaryBtn}
@@ -87,10 +89,10 @@ export default function SavedLocationsScreen() {
           <View style={styles.iconCircle}>
             <Ionicons name="alert-circle-outline" size={32} color={Colors.hibiscus} />
           </View>
-          <Text style={styles.title}>Gagal Memuat</Text>
+          <Text style={styles.title}>{t('locations.failedTitle')}</Text>
           <Text style={styles.subtitle}>{error}</Text>
           <TouchableOpacity style={styles.primaryBtn} onPress={load}>
-            <Text style={styles.primaryBtnText}>Coba Lagi</Text>
+            <Text style={styles.primaryBtnText}>{t('common.retry')}</Text>
           </TouchableOpacity>
         </View>
       ) : addresses.length === 0 ? (
@@ -98,9 +100,9 @@ export default function SavedLocationsScreen() {
           <View style={styles.iconCircle}>
             <Ionicons name="location-outline" size={32} color={Colors.green} />
           </View>
-          <Text style={styles.title}>Belum Ada Lokasi</Text>
+          <Text style={styles.title}>{t('locations.noneTitle')}</Text>
           <Text style={styles.subtitle}>
-            Alamat akan tersimpan otomatis setelah kamu melakukan pesanan pengantaran.
+            {t('locations.noneSub')}
           </Text>
         </View>
       ) : (
@@ -110,7 +112,7 @@ export default function SavedLocationsScreen() {
         >
           {addresses.map((addr, i) => {
             const id = addr.addressID ?? addr.addressId ?? i;
-            const label = addr.label || 'Alamat';
+            const label = addr.label || t('locations.address');
             const fullAddress = addr.fullAddress || addr.address || '';
             return (
               <View key={String(id)} style={styles.card}>
@@ -120,7 +122,7 @@ export default function SavedLocationsScreen() {
                 <View style={styles.cardBody}>
                   <View style={styles.labelRow}>
                     <Text style={styles.label}>{label}</Text>
-                    {addr.isDefault ? <Text style={styles.defaultBadge}>Utama</Text> : null}
+                    {addr.isDefault ? <Text style={styles.defaultBadge}>{t('locations.default')}</Text> : null}
                   </View>
                   {fullAddress ? <Text style={styles.address}>{fullAddress}</Text> : null}
                   {addr.note ? <Text style={styles.note}>{addr.note}</Text> : null}

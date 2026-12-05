@@ -15,6 +15,7 @@ import * as Haptics from 'expo-haptics';
 import * as Sentry from '@sentry/react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors, Font, Spacing } from '@/constants/theme';
+import { useLang } from '@/i18n';
 import { useAuth } from '@/context/AuthContext';
 
 interface PhoneLinkSheetProps {
@@ -29,6 +30,7 @@ const PANEL_HEIGHT = SCREEN_HEIGHT * 0.52;
 
 export function PhoneLinkSheet({ visible, onClose, onLinked }: PhoneLinkSheetProps) {
   const { setApplePhoneLocal } = useAuth();
+  const { t } = useLang();
   const [status, setStatus] = useState<'input' | 'saving' | 'success' | 'error'>('input');
   const [errorMsg, setErrorMsg] = useState('');
   const [phone, setPhone] = useState('');
@@ -62,7 +64,7 @@ export function PhoneLinkSheet({ visible, onClose, onLinked }: PhoneLinkSheetPro
   const handleContinue = async () => {
     const cleaned = phone.replace(/\D/g, '').replace(/^0+/, '');
     if (cleaned.length < 8) {
-      setErrorMsg('Nomor telepon tidak valid');
+      setErrorMsg(t('phone.invalid'));
       return;
     }
 
@@ -79,7 +81,7 @@ export function PhoneLinkSheet({ visible, onClose, onLinked }: PhoneLinkSheetPro
       }, 600);
     } catch (err: any) {
       setStatus('error');
-      setErrorMsg(err?.message || 'Gagal menyimpan nomor. Coba lagi.');
+      setErrorMsg(err?.message || t('phone.saveFailed'));
       Sentry.captureException(err, { tags: { context: 'phone_link_local' } });
     }
   };
@@ -107,14 +109,14 @@ export function PhoneLinkSheet({ visible, onClose, onLinked }: PhoneLinkSheetPro
               <View style={styles.successCircle}>
                 <Ionicons name="checkmark" size={36} color="#fff" />
               </View>
-              <Text style={styles.successTitle}>Nomor Tersimpan</Text>
-              <Text style={styles.successSubtitle}>Melanjutkan ke pembayaran...</Text>
+              <Text style={styles.successTitle}>{t('phone.saved')}</Text>
+              <Text style={styles.successSubtitle}>{t('phone.continuing')}</Text>
             </View>
           ) : (
             <>
-              <Text style={styles.title}>Nomor Telepon</Text>
+              <Text style={styles.title}>{t('phone.title')}</Text>
               <Text style={styles.subtitle}>
-                Masukkan nomor telepon untuk konfirmasi pesanan
+                {t('phone.subtitle')}
               </Text>
 
               {/* Phone input */}
@@ -151,22 +153,22 @@ export function PhoneLinkSheet({ visible, onClose, onLinked }: PhoneLinkSheetPro
                   {status === 'saving' ? (
                     <>
                       <ActivityIndicator color="#fff" size="small" style={{ marginRight: 8 }} />
-                      <Text style={styles.verifyBtnText}>Menyimpan...</Text>
+                      <Text style={styles.verifyBtnText}>{t('phone.saving')}</Text>
                     </>
                   ) : status === 'error' ? (
                     <>
                       <Ionicons name="refresh" size={18} color="#fff" style={{ marginRight: 8 }} />
-                      <Text style={styles.verifyBtnText}>Coba Lagi</Text>
+                      <Text style={styles.verifyBtnText}>{t('common.retry')}</Text>
                     </>
                   ) : (
-                    <Text style={styles.verifyBtnText}>Lanjutkan</Text>
+                    <Text style={styles.verifyBtnText}>{t('common.continue')}</Text>
                   )}
                 </LinearGradient>
               </TouchableOpacity>
 
               {/* Skip */}
               <TouchableOpacity onPress={handleClose} style={styles.skipBtn}>
-                <Text style={styles.skipText}>Nanti saja</Text>
+                <Text style={styles.skipText}>{t('home.later')}</Text>
               </TouchableOpacity>
             </>
           )}
