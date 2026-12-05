@@ -387,31 +387,6 @@ export default function CartScreen() {
     return () => { cancelled = true; clearTimeout(t); };
   }, [cart, orderMode, currentBranchCode, branchData?.orderModes, appliedVoucher?.code]);
 
-  // Is ESB able to reach this outlet's POS? ESB refuses every app order (any
-  // payment method) with "Failed to connect to outlet" when it can't — check up
-  // front so the customer sees why instead of an error after tapping Pesan.
-  const [outletOffline, setOutletOffline] = useState(false);
-  useEffect(() => {
-    setOutletOffline(false);
-    if (!CONFIG.REAL_ORDERS_ENABLED || cart.length === 0 || !currentBranchCode || !branchOpen) return;
-    const vp = branchData?.orderModes?.find(m => m.type === orderMode)?.visitPurposeID;
-    if (!vp) return;
-    let cancelled = false;
-    const t = setTimeout(async () => {
-      try {
-        await checkItems(currentBranchCode, cart.map((item, idx) => ({
-          ID: idx + 1, menuID: item.menuID, qty: item.qty,
-          extras: item.selectedExtras.map(e => ({ menuExtraID: e.id, qty: 1 })),
-          packages: (item.selectedPackages ?? []).map((p, pi) => ({ ID: pi + 1, menuID: p.id, menuGroupID: p.groupId, qty: 1 })),
-          notes: '', promotionDetailID: 0, promotionVoucherCode: null, rewardType: 'voucher',
-        })), vp);
-      } catch (err: any) {
-        if (!cancelled && /failed to connect to outlet/i.test(err?.message || '')) setOutletOffline(true);
-      }
-    }, 500);
-    return () => { cancelled = true; clearTimeout(t); };
-  }, [cart, orderMode, currentBranchCode, branchOpen, branchData?.orderModes]);
-
   const rupiahRound = (k: number) => Math.round(k * 1000) / 1000;
   const estSvcRate = orderMode === 'dineIn' ? serviceRate : 0; // ESB charges service on dine-in only
   const tax = quote ? quote.pb1 : rupiahRound(subtotal * taxRate);
@@ -922,7 +897,7 @@ export default function CartScreen() {
 
   // Determine if checkout should be disabled
   const hasMissingChoice = cart.some(lineMissingChoice);
-  const checkoutDisabled = cart.length === 0 || !branchOpen || outletOffline || hasMissingChoice || loading || cooldownSeconds > 0 || (!paymentMethod && availablePayments.length > 0) || (orderMode === 'dineIn' && !tableNumber.trim()) || (orderMode === 'delivery' && (!deliveryChecked || !!deliveryError));
+  const checkoutDisabled = cart.length === 0 || !branchOpen || hasMissingChoice || loading || cooldownSeconds > 0 || (!paymentMethod && availablePayments.length > 0) || (orderMode === 'dineIn' && !tableNumber.trim()) || (orderMode === 'delivery' && (!deliveryChecked || !!deliveryError));
 
   // Main cart view ---------------------------------------------------------
   return (
@@ -947,16 +922,6 @@ export default function CartScreen() {
             <Text style={styles.clearText}>Hapus Semua</Text>
           </TouchableOpacity>
         </View>
-
-        {/* ---- Outlet not reachable for online orders ---- */}
-        {branchOpen && outletOffline && (
-          <View style={styles.closedBanner}>
-            <Ionicons name="cloud-offline-outline" size={18} color={Colors.greenDeep} />
-            <Text style={styles.closedBannerText}>
-              Outlet ini sedang belum bisa menerima pesanan online. Coba lagi nanti atau pilih outlet lain.
-            </Text>
-          </View>
-        )}
 
         {/* ---- Branch closed notice ---- */}
         {!branchOpen && (
@@ -1294,7 +1259,7 @@ export default function CartScreen() {
             ]}
           >
             <Text style={styles.checkoutBtnText}>
-              {!branchOpen ? 'Cabang Sedang Tutup' : outletOffline ? 'Outlet Belum Terhubung' : hasMissingChoice ? 'Lengkapi pilihan menu' : loading ? 'Memproses...' : cooldownSeconds > 0 ? `Tunggu ${cooldownSeconds}s...` : `Pesan Sekarang \u2014 ${fmtPrice(total)}`}
+              {!branchOpen ? 'Cabang Sedang Tutup' : hasMissingChoice ? 'Lengkapi pilihan menu' : loading ? 'Memproses...' : cooldownSeconds > 0 ? `Tunggu ${cooldownSeconds}s...` : `Pesan Sekarang \u2014 ${fmtPrice(total)}`}
             </Text>
           </LinearGradient>
         </TouchableOpacity>
