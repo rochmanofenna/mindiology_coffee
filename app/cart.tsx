@@ -171,7 +171,12 @@ const ORDER_MODES: { key: OrderMode; label: string; icon: string }[] = [
 export default function CartScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { user } = useAuth();
+  const { user: authUser } = useAuth();
+  // TEST BRANCH ONLY (never merge): Apple sign-in can't run in a browser, so the
+  // web preview checks out as a stand-in user to test a paid order end to end.
+  const user = authUser ?? (Platform.OS === 'web'
+    ? ({ name: 'Ryan (TEST)', phone: '623018149421', loginMethod: 'apple', esbLinked: false, authkey: '' } as any)
+    : null);
   const { cart, updateQty, removeItem, clearCart, subtotal, subtotalRupiah } = useCart();
   const { taxRate, serviceRate, branch: branchData, currentBranchCode, paymentMethods: branchPaymentMethods, isOpen: branchOpen, opensLabel, refreshOpenStatus, allItems } = useBranch();
   // Check required choices against the live menu — carts saved before the picker existed have no `packages`.
@@ -680,7 +685,14 @@ export default function CartScreen() {
         }
 
         // Step 3: Check Items — verify POS outlet is online
-        await checkItems(currentBranchCode, salesMenus, visitPurposeID);
+        // TEST BRANCH: MCFP fails this pre-check ('Failed to connect to outlet') but
+        // accepts Save Order. Carry on to find out whether a PAID order reaches its POS.
+        try {
+          await checkItems(currentBranchCode, salesMenus, visitPurposeID);
+        } catch (e: any) {
+          if (!/failed to connect to outlet/i.test(e?.message || '')) throw e;
+          console.warn('[TEST] check-items failed (outlet not reachable) - continuing to Save Order');
+        }
 
         // Step 4: Save Order with ESB-verified amount
         const orderPayload = {
