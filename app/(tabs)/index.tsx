@@ -3,7 +3,7 @@
 import { useRef, useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, Image,
-  Animated, RefreshControl, Modal, TextInput,
+  Animated, RefreshControl, Modal, TextInput, Alert, Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { CONFIG } from '@/constants/config';
@@ -78,7 +78,7 @@ export default function HomeScreen() {
   const { user, updateName } = useAuth();
   const { t } = useLang();
   const { activeOrders } = useOrder();
-  const { quickAdd } = useCart();
+  const { quickAdd, cartCount } = useCart();
   const { loading, error, allItems, branch, menu, tabGroups, reload, setBranchCode, currentBranchCode, isOpen, todayHours, opensLabel } = useBranch();
 
   // Chef picks, falling back to items that have photos
@@ -307,7 +307,19 @@ export default function HomeScreen() {
       <BranchBottomSheet
         visible={showBranchSheet}
         onClose={() => setShowBranchSheet(false)}
-        onSelect={(s) => { setBranchCode(s.branchCode); setShowBranchSheet(false); }}
+        onSelect={(s) => {
+          const go = () => { setBranchCode(s.branchCode); setShowBranchSheet(false); };
+          // Menus differ per outlet, so switching empties the cart. Ask first.
+          if (!cartCount || s.branchCode === currentBranchCode) return go();
+          if (Platform.OS === 'web') {
+            if (window.confirm(`${t('home.switchOutletTitle')}\n\n${t('home.switchOutletBody')}`)) go();
+            return;
+          }
+          Alert.alert(t('home.switchOutletTitle'), t('home.switchOutletBody'), [
+            { text: t('common.cancel'), style: 'cancel' },
+            { text: t('home.switchOutletConfirm'), style: 'destructive', onPress: go },
+          ]);
+        }}
         selectedBranchCode={currentBranchCode}
       />
 
