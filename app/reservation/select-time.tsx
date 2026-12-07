@@ -1,10 +1,11 @@
 // app/reservation/select-time.tsx — Date, Time & Party Size Selection
 import { useState, useEffect, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Font, Spacing } from '@/constants/theme';
 import { useLang } from '@/i18n';
+import { CONFIG } from '@/constants/config';
 import { dayNames, monthsShort } from '@/utils/formatting';
 import { useReservation } from '@/context/ReservationContext';
 import { getReservationTimes } from '@/services/api';
@@ -46,7 +47,7 @@ function generateFallbackSlots(hours: string): string[] {
   return slots;
 }
 
-export default function SelectTimeScreen() {
+function SelectTimeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { selectedBranch, selectedDate, selectedTime, partySize, setDate, setTime, setPartySize } = useReservation();
@@ -275,3 +276,9 @@ const styles = StyleSheet.create({
   ctaBtnDisabled: { backgroundColor: Colors.brownLight, opacity: 0.5 },
   ctaText: { fontFamily: Font.bold, fontSize: 16, color: '#fff' },
 });
+
+// Reservations aren't in 1.0: the route redirects home instead of showing a hidden flow.
+export default function SelectTimeScreenRoute() {
+  if (!CONFIG.RESERVATIONS_ENABLED) return <Redirect href="/" />;
+  return <SelectTimeScreen />;
+}

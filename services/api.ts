@@ -1,6 +1,7 @@
 // ─── services/api.ts ─── Expo app API client ───
 // All ESB calls go through your middleware (server/index.ts)
 import Constants from 'expo-constants';
+import { tr } from '@/i18n';
 
 // Production middleware hosted on Railway. Can be overridden at build time
 // via EXPO_PUBLIC_API_URL in eas.json, or in .env for local testing.
@@ -46,6 +47,10 @@ const api = async (path: string, opts: Opts = {}) => {
     const text = await res.text();
     let err: any;
     try { err = JSON.parse(text); } catch { err = { message: text || `HTTP ${res.status}` }; }
+    if (err && typeof err === 'object') {
+      err.status = res.status;
+      if (res.status === 429) err.message = tr('common.tooMany');
+    }
     throw err;
   }
   return res.json();

@@ -1,17 +1,18 @@
 // app/reservation/index.tsx — Select Branch for Reservation
 import { useEffect, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Font, Spacing } from '@/constants/theme';
 import { useLang } from '@/i18n';
+import { CONFIG } from '@/constants/config';
 import { STORES } from '@/constants/stores';
 import { getBranchSettings } from '@/services/api';
 import { useReservation } from '@/context/ReservationContext';
 import { PressableCard } from '@/components/PressableCard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-export default function ReservationSelectBranch() {
+function ReservationSelectBranch() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { setBranch, reset } = useReservation();
@@ -115,3 +116,9 @@ const styles = StyleSheet.create({
   noReservBadge: { marginTop: 2 },
   noReservText: { fontFamily: Font.medium, fontSize: 11, color: Colors.brownLight },
 });
+
+// Reservations aren't in 1.0: the route redirects home instead of showing a hidden flow.
+export default function ReservationSelectBranchRoute() {
+  if (!CONFIG.RESERVATIONS_ENABLED) return <Redirect href="/" />;
+  return <ReservationSelectBranch />;
+}

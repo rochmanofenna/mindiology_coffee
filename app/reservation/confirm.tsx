@@ -1,12 +1,13 @@
 // app/reservation/confirm.tsx — Reservation Confirmation & Success
 import { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { Colors, Font, Spacing } from '@/constants/theme';
 import { useLang } from '@/i18n';
+import { CONFIG } from '@/constants/config';
 import { dayNames as dayNamesFor, monthsLong, monthsShort } from '@/utils/formatting';
 import { useReservation, type Reservation } from '@/context/ReservationContext';
 import { createReservation } from '@/services/api';
@@ -63,7 +64,7 @@ function SuccessScreen({ reservation, onDone }: { reservation: Reservation; onDo
   );
 }
 
-export default function ConfirmReservation() {
+function ConfirmReservation() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { selectedBranch, selectedDate, selectedTime, partySize, notes, setNotes, addReservation, reset } = useReservation();
@@ -276,3 +277,9 @@ const successStyles = StyleSheet.create({
   doneBtn: { backgroundColor: Colors.green, width: '100%', height: 50, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   doneBtnText: { fontFamily: Font.bold, color: '#fff', fontSize: 15 },
 });
+
+// Reservations aren't in 1.0: the route redirects home instead of showing a hidden flow.
+export default function ConfirmReservationRoute() {
+  if (!CONFIG.RESERVATIONS_ENABLED) return <Redirect href="/" />;
+  return <ConfirmReservation />;
+}
