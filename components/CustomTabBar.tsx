@@ -9,16 +9,18 @@ import { useCart } from '@/context/CartContext';
 import { useOrder } from '@/context/OrderContext';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLang, type StringKey } from '@/i18n';
 
-const TAB_CONFIG: { name: string; label: string; iconActive: keyof typeof Ionicons.glyphMap; iconInactive: keyof typeof Ionicons.glyphMap }[] = [
-  { name: 'index', label: 'Home', iconActive: 'home', iconInactive: 'home-outline' },
-  { name: 'explore', label: 'Explore', iconActive: 'compass', iconInactive: 'compass-outline' },
+const TAB_CONFIG: { name: string; label: StringKey; iconActive: keyof typeof Ionicons.glyphMap; iconInactive: keyof typeof Ionicons.glyphMap }[] = [
+  { name: 'index', label: 'tab.home', iconActive: 'home', iconInactive: 'home-outline' },
+  { name: 'explore', label: 'tab.explore', iconActive: 'compass', iconInactive: 'compass-outline' },
   // center button is injected between index 1 and 2
-  { name: 'order', label: 'Order', iconActive: 'receipt', iconInactive: 'receipt-outline' },
-  { name: 'profile', label: 'Profil', iconActive: 'person', iconInactive: 'person-outline' },
+  { name: 'order', label: 'tab.order', iconActive: 'receipt', iconInactive: 'receipt-outline' },
+  { name: 'profile', label: 'tab.profile', iconActive: 'person', iconInactive: 'person-outline' },
 ];
 
 export function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+  const { t } = useLang();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { cartCount } = useCart();
@@ -146,7 +148,7 @@ export function CustomTabBar({ state, descriptors, navigation }: BottomTabBarPro
               {showOrderDot && <View style={styles.orderDot} />}
             </Animated.View>
             <Text style={[styles.tabLabel, isFocused && styles.tabLabelActive]}>
-              {tab.label}
+              {t(tab.label)}
             </Text>
           </TouchableOpacity>
         );

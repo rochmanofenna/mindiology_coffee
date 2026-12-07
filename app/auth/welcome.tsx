@@ -17,6 +17,7 @@ import * as Haptics from 'expo-haptics';
 import { Colors, Font, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLang } from '@/i18n';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const BTN_WIDTH = SCREEN_WIDTH - 56;
@@ -25,6 +26,7 @@ export default function WelcomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { setGuest, loginWithApple } = useAuth();
+  const { t, lang, setLang } = useLang();
   const [loadingApple, setLoadingApple] = useState(false);
   const [appleAvailable, setAppleAvailable] = useState(false);
 
@@ -42,7 +44,7 @@ export default function WelcomeScreen() {
       router.replace('/');
     } catch (err: any) {
       if (err.code !== 'ERR_REQUEST_CANCELED') {
-        Alert.alert('Sign In Failed', 'Something went wrong with Sign in with Apple. Please try again.');
+        Alert.alert(t('welcome.signInFailed'), t('welcome.signInFailedBody'));
       }
     } finally {
       setLoadingApple(false);
@@ -65,12 +67,28 @@ export default function WelcomeScreen() {
         ))}
       </View>
 
+      {/* Language switch — choose before signing in; remembered and applied everywhere */}
+      <View style={[styles.langSwitch, { top: insets.top + 14 }]} accessibilityRole="radiogroup">
+        {(['id', 'en'] as const).map(l => (
+          <TouchableOpacity
+            key={l}
+            onPress={() => setLang(l)}
+            style={[styles.langOption, lang === l && styles.langOptionActive]}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: lang === l }}
+            accessibilityLabel={l === 'id' ? 'Bahasa Indonesia' : 'English'}
+          >
+            <Text style={[styles.langText, lang === l && styles.langTextActive]}>{l === 'id' ? 'ID' : 'EN'}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
       {/* ─── Top: brand + promise ─── */}
       <View style={[styles.brandSection, { paddingTop: insets.top + 64 }]}>
         <Image source={require('../../assets/icon.png')} style={styles.appIcon} accessibilityLabel="Mindiology" />
-        <Text style={styles.headline}>Kopi, makanan,{'\n'}tanpa antre.</Text>
+        <Text style={styles.headline}>{t('welcome.headline')}</Text>
         <Text style={styles.tagline}>
-          Pesan dari Mindiology Coffee, Sandwicherie Lakeside dan Kamarasan — ambil saat sudah siap.
+          {t('welcome.tagline')}
         </Text>
       </View>
 
@@ -82,7 +100,7 @@ export default function WelcomeScreen() {
             {loadingApple ? (
               <View style={styles.appleLoading}>
                 <ActivityIndicator color="#000" size="small" />
-                <Text style={styles.appleLoadingText}>Connecting...</Text>
+                <Text style={styles.appleLoadingText}>{t('welcome.connecting')}</Text>
               </View>
             ) : (
               <AppleAuthentication.AppleAuthenticationButton
@@ -97,7 +115,7 @@ export default function WelcomeScreen() {
         )}
 
         <TouchableOpacity style={styles.guestBtn} onPress={handleGuest} activeOpacity={0.7} disabled={loadingApple}>
-          <Text style={styles.guestText}>Continue as Guest</Text>
+          <Text style={styles.guestText}>{t('welcome.guest')}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -105,7 +123,7 @@ export default function WelcomeScreen() {
           hitSlop={10}
           accessibilityRole="link"
         >
-          <Text style={styles.privacyLink}>Kebijakan Privasi</Text>
+          <Text style={styles.privacyLink}>{t('common.privacy')}</Text>
         </TouchableOpacity>
         <Text style={styles.versionText}>Mindiology v{Constants.expoConfig?.version ?? '1.0.0'}</Text>
       </View>
@@ -134,6 +152,20 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(12,107,97,0.75)',
   },
+
+  langSwitch: {
+    position: 'absolute',
+    right: 20,
+    zIndex: 2,
+    flexDirection: 'row',
+    backgroundColor: 'rgba(255,255,255,0.10)',
+    borderRadius: 10,
+    padding: 3,
+  },
+  langOption: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8 },
+  langOptionActive: { backgroundColor: 'rgba(255,255,255,0.92)' },
+  langText: { fontFamily: Font.semibold, fontSize: 12, color: 'rgba(255,255,255,0.75)' },
+  langTextActive: { color: Colors.greenDeep },
 
   // ─── Brand ───
   brandSection: {

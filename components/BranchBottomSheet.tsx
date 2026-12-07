@@ -12,6 +12,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Font, Spacing } from '@/constants/theme';
 import { StoreInfo, STORES } from '@/constants/stores';
+import { useLang } from '@/i18n';
 
 interface BranchBottomSheetProps {
   visible: boolean;
@@ -29,6 +30,7 @@ export function BranchBottomSheet({
   onSelect,
   selectedBranchCode,
 }: BranchBottomSheetProps) {
+  const { t } = useLang();
   const backdropOpacity = useRef(new Animated.Value(0)).current;
   const panelTranslateY = useRef(new Animated.Value(PANEL_HEIGHT)).current;
   const isAnimating = useRef(false);
@@ -97,7 +99,7 @@ export function BranchBottomSheet({
           </View>
 
           {/* Title */}
-          <Text style={styles.title}>Pilih Outlet</Text>
+          <Text style={styles.title}>{t('branch.choose')}</Text>
 
           {/* Branch list */}
           <ScrollView

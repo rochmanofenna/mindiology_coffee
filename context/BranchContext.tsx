@@ -1,6 +1,7 @@
 // context/BranchContext.tsx
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import { AppState } from 'react-native';
+import { tr, useLang } from '@/i18n';
 import {
   getBranchSettings, getMenu, transformMenuResponse,
   type ESBBranchSettings, type AppMenuItem, type AppCategory, type AppTabGroup,
@@ -54,11 +55,11 @@ export function computeOpenState(branch: ESBBranchSettings | null, now: number) 
   let opensLabel: string | null = null;
   if (!isOpen) {
     if (todayOpen && hhmm < today!.startTime) {
-      opensLabel = `Buka pukul ${today!.startTime} WIB`;
+      opensLabel = tr('branch.opensAt', { time: today!.startTime });
     } else {
       for (let i = 1; i <= 7; i++) {
         const next = hours.find(h => h.dayID === ((day - 1 + i) % 7) + 1 && h.isOperatingDay === 'open');
-        if (next) { opensLabel = `Buka ${i === 1 ? 'besok' : 'lagi'} pukul ${next.startTime} WIB`; break; }
+        if (next) { opensLabel = tr(i === 1 ? 'branch.opensTomorrow' : 'branch.opensLater', { time: next.startTime }); break; }
       }
     }
   }
@@ -145,7 +146,7 @@ export function BranchProvider({ children }: { children: ReactNode }) {
       console.error('BranchProvider load error:', e);
       // Only set error if there's no cached data already showing
       if (!hadCache) {
-        setError(e.message || 'Failed to load branch data');
+        setError(e.message || tr('common.loadError'));
       }
     } finally {
       setLoading(false);
@@ -201,6 +202,7 @@ export function BranchProvider({ children }: { children: ReactNode }) {
     });
     return () => { clearInterval(t); sub.remove(); };
   }, []);
+  useLang(); // re-render (and re-word opensLabel) when the language changes
   const { isOpen, todayHours, opensLabel } = computeOpenState(branch, now);
 
   // Current menu visit purpose ID — derived from branch settings, falls back if missing.

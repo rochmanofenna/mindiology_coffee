@@ -5,6 +5,8 @@ import * as Haptics from 'expo-haptics';
 import * as Sentry from '@sentry/react-native';
 import { getOrder, getUserOrders, validatePayment } from '@/services/api';
 import { cacheGet, cacheSet, cacheClear } from '@/utils/cache';
+import { useAuth } from '@/context/AuthContext';
+import { tr } from '@/i18n';
 
 const ACTIVE_ORDERS_KEY = 'cache:active_orders';
 const HISTORY_KEY = 'cache:order_history';
@@ -60,6 +62,15 @@ export interface Order {
 export const isCashierOrder = (o: Pick<Order, 'paymentMethodID'>) => o.paymentMethodID === 'cashier';
 // Drop unscanned cashier orders from the active list after this long.
 const CASHIER_ORDER_TTL_MS = 6 * 60 * 60 * 1000;
+// Any order still "in progress" after this long is stale (e.g. the POS never
+// reported it finished). Stop showing it as the live order on Home.
+const ACTIVE_ORDER_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+
+const isStillActive = (o: Order, now = Date.now()) => {
+  const age = now - new Date(o.createdAt).getTime();
+  if (!Number.isFinite(age)) return false;
+  return age < (isCashierOrder(o) ? CASHIER_ORDER_TTL_MS : ACTIVE_ORDER_MAX_AGE_MS);
+};
 
 interface OrderState {
   activeOrders: Order[];
@@ -206,6 +217,10 @@ export function OrderProvider({ children }: { children: ReactNode }) {
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [hasMoreHistory, setHasMoreHistory] = useState(true);
   const [historyPage, setHistoryPage] = useState(1);
+  const { user, isLoading: authLoading } = useAuth();
+  const restoredRef = useRef(false);
+  // True once the cached orders have been read back; until then don't overwrite the cache.
+  const hydratedRef = useRef(false);
 
   // Mutable refs for use inside long-lived closures (polling intervals, AppState listener).
   // activeOrders state is captured via ref to avoid stale closures across interval ticks.
@@ -220,14 +235,14 @@ export function OrderProvider({ children }: { children: ReactNode }) {
 
   // ── Persistence ───────────────────────────────────────────────────────
 
-  // Restore active orders + history from cache on mount.
+  // Restore active orders + history from cache once someone is signed in.
   useEffect(() => {
+    if (authLoading || !user || restoredRef.current) return;
+    restoredRef.current = true;
     (async () => {
       try {
         const cachedActive = await cacheGet<Order[]>(ACTIVE_ORDERS_KEY);
-        const restored = (cachedActive ?? []).filter(o =>
-          !isCashierOrder(o) || Date.now() - new Date(o.createdAt).getTime() < CASHIER_ORDER_TTL_MS,
-        );
+        const restored = (cachedActive ?? []).filter(o => isStillActive(o));
         if (restored.length > 0) {
           setActiveOrders(restored);
           // Start polling for restored orders that are still in-progress.
@@ -243,13 +258,16 @@ export function OrderProvider({ children }: { children: ReactNode }) {
         }
       } catch (err) {
         Sentry.captureException(err, { tags: { context: 'order_restore_cache' } });
+      } finally {
+        hydratedRef.current = true;
       }
     })();
-  }, []);
+  }, [authLoading, user]);
 
   // Persist active orders on every change (debounced).
   const activeSaveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
+    if (!hydratedRef.current) return;
     if (activeSaveTimeout.current) clearTimeout(activeSaveTimeout.current);
     activeSaveTimeout.current = setTimeout(() => {
       if (activeOrders.length > 0) {
@@ -428,6 +446,33 @@ export function OrderProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Orders belong to the signed-in account. Guests can't check out, so once auth
+  // has settled with nobody signed in (sign-out, account deletion, guest mode),
+  // drop any orders left on the device so the next person never sees them.
+  useEffect(() => {
+    if (authLoading || user) return;
+    restoredRef.current = false;
+    hydratedRef.current = false;
+    pollTimers.current.forEach(timer => clearInterval(timer));
+    pollTimers.current.clear();
+    setActiveOrders([]);
+    setOrderHistory([]);
+    cacheClear(ACTIVE_ORDERS_KEY).catch(() => {});
+    cacheClear(HISTORY_KEY).catch(() => {});
+  }, [user, authLoading]);
+
+  // Retire orders that have been "in progress" too long (checked every 10 min).
+  useEffect(() => {
+    const prune = () => setActiveOrders(prev => {
+      const kept = prev.filter(o => o.status === 'completed' || o.status === 'cancelled' || isStillActive(o));
+      prev.filter(o => !kept.includes(o)).forEach(o => stopPolling(o.orderId));
+      return kept.length === prev.length ? prev : kept;
+    });
+    prune();
+    const timer = setInterval(prune, 10 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, [stopPolling]);
+
   // ── AppState: poll immediately when app comes back to foreground ──────
 
   useEffect(() => {
@@ -520,7 +565,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
       setHasMoreHistory(orders.length >= HISTORY_PAGE_SIZE);
     } catch (err: any) {
       Sentry.captureException(err, { tags: { context: 'fetch_history' } });
-      setHistoryError(err?.message || 'Gagal memuat riwayat pesanan');
+      setHistoryError(err?.message || tr('orders.historyFailed'));
       // Don't clear existing history on error — preserve last-known-good.
       setHasMoreHistory(false);
     } finally {

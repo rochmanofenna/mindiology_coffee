@@ -4,12 +4,14 @@ import { useEffect } from 'react';
 import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Colors, Font } from '@/constants/theme';
+import { useLang } from '@/i18n';
 import { useOrder } from '@/context/OrderContext';
 
 export default function OrderCallbackScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ orderId?: string }>();
   const { activeOrders } = useOrder();
+  const { t } = useLang();
 
   useEffect(() => {
     // Brief delay to let OrderContext restore from cache on cold start
@@ -40,7 +42,7 @@ export default function OrderCallbackScreen() {
   return (
     <View style={styles.container}>
       <ActivityIndicator size="large" color={Colors.green} />
-      <Text style={styles.text}>Memproses pembayaran...</Text>
+      <Text style={styles.text}>{t('callback.processing')}</Text>
     </View>
   );
 }

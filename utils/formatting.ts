@@ -1,4 +1,5 @@
 // utils/formatting.ts — Shared display formatters
+import { tr, getLang } from '@/i18n';
 
 /**
  * Convert ALL-CAPS or inconsistent strings to Title Case.
@@ -15,8 +16,30 @@ export function titleCase(str: string | null | undefined): string {
     .join(' ');
 }
 
+/** Day names (Sunday first) in the current language. */
+export function dayNames(short = false): string[] {
+  if (getLang() === 'id') {
+    return short ? ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'] : ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  }
+  return short ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+}
+
+/** Full month names in the current language. */
+export function monthsLong(): string[] {
+  return getLang() === 'id'
+    ? ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
+    : ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+}
+
+/** Short month names in the current language. */
+export function monthsShort(): string[] {
+  return getLang() === 'id'
+    ? ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+    : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+}
+
 /**
- * Human-readable relative time in Indonesian.
+ * Human-readable relative time in the current language.
  * Used for "last updated" indicators.
  * Input: ms timestamp (e.g., from Date.now()).
  */
@@ -25,14 +48,14 @@ export function relativeTime(ms: number | null | undefined): string {
   const now = Date.now();
   const diffMs = Math.max(0, now - ms);
   const seconds = Math.floor(diffMs / 1000);
-  if (seconds < 5) return 'Baru saja';
-  if (seconds < 60) return `${seconds} detik lalu`;
+  if (seconds < 5) return tr('time.justNow');
+  if (seconds < 60) return tr('time.secondsAgo', { n: seconds });
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} menit lalu`;
+  if (minutes < 60) return tr('time.minutesAgo', { n: minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} jam lalu`;
+  if (hours < 24) return tr('time.hoursAgo', { n: hours });
   const days = Math.floor(hours / 24);
-  return `${days} hari lalu`;
+  return tr('time.daysAgo', { n: days });
 }
 
 /**
@@ -43,7 +66,7 @@ export function formatOrderTime(iso: string | null | undefined): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
-  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const MONTHS = monthsShort();
   const day = d.getDate();
   const month = MONTHS[d.getMonth()];
   const hours = String(d.getHours()).padStart(2, '0');
@@ -58,7 +81,7 @@ export function formatShortDate(iso: string | null | undefined): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
-  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const MONTHS = monthsShort();
   return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
 
@@ -67,14 +90,14 @@ export function formatShortDate(iso: string | null | undefined): string {
  * Production ESB uses IDs like "danaesb", "ovoesb", "cashier" — normalize for display.
  */
 export function paymentMethodLabel(id: string | null | undefined): string {
-  if (!id) return 'Pembayaran';
+  if (!id) return tr('pay.generic');
   const normalized = String(id).toLowerCase();
   if (normalized.includes('dana')) return 'DANA';
   if (normalized.includes('ovo')) return 'OVO';
   if (normalized.includes('gopay')) return 'GoPay';
   if (normalized.includes('shopeepay') || normalized.includes('shopee')) return 'ShopeePay';
   if (normalized.includes('qris')) return 'QRIS';
-  if (normalized.includes('cashier') || normalized.includes('kasir')) return 'Bayar di Kasir';
+  if (normalized.includes('cashier') || normalized.includes('kasir')) return tr('pay.cashier');
   return titleCase(id);
 }
 

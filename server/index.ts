@@ -24,13 +24,27 @@ app.use(helmet());
 app.use(express.json({ limit: '1mb' }));
 
 // ─── Security: Rate limiting ───
-const globalLimiter = rateLimit({ windowMs: 60_000, max: 100, standardHeaders: true, legacyHeaders: false });
-const otpLimiter = rateLimit({ windowMs: 60_000, max: 5, message: { error: true, message: 'Terlalu banyak permintaan OTP. Coba lagi nanti.' } });
-const orderLimiter = rateLimit({ windowMs: 60_000, max: 10, message: { error: true, message: 'Terlalu banyak permintaan. Coba lagi nanti.' } });
+// Railway sits in front of us as one reverse proxy. Without this, req.ip is the
+// proxy's address and every customer shares a single rate-limit bucket.
+app.set('trust proxy', 1);
+
+// Limits are per client IP. Indonesian mobile carriers put many phones behind one
+// IP (CGNAT), and the app polls order/payment status every 10s, so reads get a
+// generous budget; only order creation is kept tight.
+const TOO_MANY = { error: true, code: 'RATE_LIMITED', message: 'Terlalu banyak permintaan. Coba lagi nanti.' };
+const limiter = (max: number, message = TOO_MANY) =>
+  rateLimit({ windowMs: 60_000, max, standardHeaders: true, legacyHeaders: false, message });
+const globalLimiter = limiter(600);
+const otpLimiter = limiter(5, { ...TOO_MANY, message: 'Terlalu banyak permintaan OTP. Coba lagi nanti.' });
+const orderReadLimiter = limiter(300);   // quotes, item checks, status polling
+const orderCreateLimiter = limiter(30);  // placing orders / cashier QR
 app.use('/api/', globalLimiter);
 app.use('/api/auth/whatsapp/', otpLimiter);
-app.use('/api/order', orderLimiter);
-app.use('/api/membership/', orderLimiter);
+app.use('/api/order', (req, res, next) =>
+  req.method === 'POST' && (req.path === '/' || req.path === '' || req.path === '/qr-data')
+    ? orderCreateLimiter(req, res, next)
+    : orderReadLimiter(req, res, next));
+app.use('/api/membership/', limiter(60));
 
 // ─── Security: Input validation helpers ───
 const PATTERNS = {

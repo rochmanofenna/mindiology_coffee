@@ -1,19 +1,22 @@
 // app/reservation/index.tsx — Select Branch for Reservation
 import { useEffect, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Font, Spacing } from '@/constants/theme';
+import { useLang } from '@/i18n';
+import { CONFIG } from '@/constants/config';
 import { STORES } from '@/constants/stores';
 import { getBranchSettings } from '@/services/api';
 import { useReservation } from '@/context/ReservationContext';
 import { PressableCard } from '@/components/PressableCard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-export default function ReservationSelectBranch() {
+function ReservationSelectBranch() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { setBranch, reset } = useReservation();
+  const { t } = useLang();
 
   // ESB decides per branch whether reservations are on (feature.reservation.activeStatus).
   // Until the settings load, fall back to the static dine-in flag.
@@ -42,11 +45,11 @@ export default function ReservationSelectBranch() {
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
           <Ionicons name="chevron-back" size={22} color={Colors.text} />
         </TouchableOpacity>
-        <Text style={styles.title}>Reservasi</Text>
+        <Text style={styles.title}>{t('home.reservation')}</Text>
         <View style={{ width: 36 }} />
       </View>
 
-      <Text style={styles.subtitle}>Pilih lokasi untuk reservasi</Text>
+      <Text style={styles.subtitle}>{t('res.chooseLocation')}</Text>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
         {dineInBranches.map(store => (
@@ -63,7 +66,7 @@ export default function ReservationSelectBranch() {
                   <Text style={styles.metaText}>{store.hours}</Text>
                 </View>
                 <View style={styles.dineInBadge}>
-                  <Text style={styles.dineInText}>Dine-in</Text>
+                  <Text style={styles.dineInText}>{t('res.dineIn')}</Text>
                 </View>
               </View>
             </View>
@@ -80,7 +83,7 @@ export default function ReservationSelectBranch() {
               <Text style={[styles.branchName, { color: Colors.brownLight }]}>{store.name}</Text>
               <Text style={styles.branchAddr}>{store.addr}</Text>
               <View style={styles.noReservBadge}>
-                <Text style={styles.noReservText}>Tidak tersedia untuk reservasi</Text>
+                <Text style={styles.noReservText}>{t('res.unavailable')}</Text>
               </View>
             </View>
           </View>
@@ -113,3 +116,9 @@ const styles = StyleSheet.create({
   noReservBadge: { marginTop: 2 },
   noReservText: { fontFamily: Font.medium, fontSize: 11, color: Colors.brownLight },
 });
+
+// Reservations aren't in 1.0: the route redirects home instead of showing a hidden flow.
+export default function ReservationSelectBranchRoute() {
+  if (!CONFIG.RESERVATIONS_ENABLED) return <Redirect href="/" />;
+  return <ReservationSelectBranch />;
+}

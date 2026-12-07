@@ -1,6 +1,6 @@
 // app/menu.tsx — Menu Screen (standalone stack screen, accessed via center button)
-import { useState, useMemo } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, FlatList, StyleSheet, Image } from 'react-native';
+import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { View, Text, ScrollView, TouchableOpacity, TextInput, FlatList, StyleSheet, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Font, Spacing, fmtPrice } from '@/constants/theme';
@@ -10,26 +10,83 @@ import { MenuItemRow } from '@/components/MenuItemRow';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { titleCase } from '@/utils/formatting';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLang } from '@/i18n';
 
 export default function MenuScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { quickAdd, cartCount, subtotal } = useCart();
+  const { t } = useLang();
   const { loading, error, reload, tabGroups, menu, allItems } = useBranch();
-  // Optional ?cat=<categoryKey> (from Home's category chips) opens that category directly.
+  // Optional ?cat=<categoryKey> (from Home's category chips) jumps to that section.
   const { cat } = useLocalSearchParams<{ cat?: string }>();
-  const initialGroup = cat ? tabGroups.find(g => g.categories.includes(cat))?.key ?? null : null;
-  const [activeGroup, setActiveGroup] = useState<string | null>(initialGroup);
-  const [activeSub, setActiveSub] = useState<string | null>(initialGroup ? cat ?? null : null);
   const [search, setSearch] = useState('');
 
-  const effectiveGroup = activeGroup || (tabGroups.length > 0 ? tabGroups[0].key : null);
-  const group = tabGroups.find(g => g.key === effectiveGroup);
-  const categories = group ? group.categories.map(k => ({ ...menu[k], key: k })).filter(c => c.items) : [];
-  // A group with a single category (e.g. Promotion) opens its items directly — no one-row list to tap through.
-  const autoSub = categories.length === 1 ? categories[0].key : null;
-  const shownSub = activeSub ?? autoSub;
-  const currentCat = shownSub ? categories.find(c => c.key === shownSub) : null;
+  // One long list: every ESB category is a section, in menu order (parent groups flattened away).
+  const sections = useMemo(() => {
+    const seen = new Set<string>();
+    const out: { key: string; title: string; items: typeof allItems }[] = [];
+    for (const g of tabGroups) {
+      for (const k of g.categories) {
+        const c = menu[k];
+        if (!c?.items?.length || seen.has(k)) continue;
+        seen.add(k);
+        out.push({ key: k, title: titleCase(c.label), items: c.items });
+      }
+    }
+    return out;
+  }, [tabGroups, menu]);
+
+  // Section positions (y within the list) and chip positions (x within the chip row)
+  const listRef = useRef<ScrollView>(null);
+  const chipRowRef = useRef<ScrollView>(null);
+  const sectionY = useRef<Record<string, number>>({});
+  const chipX = useRef<Record<string, { x: number; w: number }>>({});
+  const jumpingTo = useRef<string | null>(null);
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const shownActive = activeKey ?? sections[0]?.key ?? null;
+
+  // Keep the active chip in view in the horizontal chip row
+  useEffect(() => {
+    const c = shownActive ? chipX.current[shownActive] : undefined;
+    if (c) chipRowRef.current?.scrollTo({ x: Math.max(0, c.x - 24), animated: true });
+  }, [shownActive]);
+
+  const jumpTo = useCallback((key: string, animated = true) => {
+    const y = sectionY.current[key];
+    if (y == null) return;
+    jumpingTo.current = key;
+    setActiveKey(key);
+    listRef.current?.scrollTo({ y: Math.max(0, y - 4), animated });
+    setTimeout(() => { jumpingTo.current = null; }, animated ? 600 : 50);
+  }, []);
+
+  // Deep link from Home (?cat=...): jump once the section has been laid out
+  const didInitialJump = useRef(false);
+  const onSectionLayout = (key: string, y: number) => {
+    sectionY.current[key] = y;
+    if (!didInitialJump.current && cat && key === cat) {
+      didInitialJump.current = true;
+      setTimeout(() => jumpTo(key, false), 0);
+    }
+  };
+
+  // Scroll spy: the active section is the last one whose top has passed the top of the list
+  const onListScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (jumpingTo.current) return;
+    const y = e.nativeEvent.contentOffset.y + 24;
+    let current = sections[0]?.key ?? null;
+    for (const sec of sections) {
+      const top = sectionY.current[sec.key];
+      if (top != null && top <= y) current = sec.key;
+    }
+    // At the very bottom, the last (possibly short) section is the active one
+    const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+    if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 8) {
+      current = sections[sections.length - 1]?.key ?? current;
+    }
+    if (current !== activeKey) setActiveKey(current);
+  };
 
   const searchResults = useMemo(() => {
     if (!search.trim()) return null;
@@ -45,7 +102,7 @@ export default function MenuScreen() {
           <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
             <Ionicons name="close" size={22} color={Colors.text} />
           </TouchableOpacity>
-          <Text style={styles.title}>Menu</Text>
+          <Text style={styles.title}>{t('menu.title')}</Text>
           <View style={{ width: 36 }} />
         </View>
         <View style={styles.searchBox}>
@@ -53,7 +110,7 @@ export default function MenuScreen() {
           <TextInput
             value={search}
             onChangeText={setSearch}
-            placeholder="Cari menu..."
+            placeholder={t('menu.search')}
             placeholderTextColor={Colors.textSoft}
             style={styles.searchInput}
           />
@@ -71,9 +128,9 @@ export default function MenuScreen() {
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40 }}>
           <View style={styles.errorCard}>
             <Ionicons name="alert-circle" size={40} color={Colors.hibiscus} />
-            <Text style={styles.errorText}>Tidak bisa memuat data</Text>
+            <Text style={styles.errorText}>{t('common.loadError')}</Text>
             <TouchableOpacity style={styles.retryBtn} onPress={() => reload()}>
-              <Text style={styles.retryBtnText}>Coba Lagi</Text>
+              <Text style={styles.retryBtnText}>{t('common.retry')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -92,71 +149,71 @@ export default function MenuScreen() {
             />
           )}
           ListHeaderComponent={
-            <Text style={styles.searchCount}>{searchResults.length} hasil untuk "{search}"</Text>
+            <Text style={styles.searchCount}>{t('menu.results', { n: searchResults.length, q: search })}</Text>
           }
           contentContainerStyle={[styles.listContent, cartCount > 0 && { paddingBottom: 160 }]}
           showsVerticalScrollIndicator={false}
         />
       ) : (
-        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: cartCount > 0 ? 160 : 40 }}>
-          {/* Tab Group Chips */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
-            {tabGroups.map(g => (
-              <TouchableOpacity
-                key={g.key}
-                style={[styles.tabChip, effectiveGroup === g.key && styles.tabChipActive]}
-                onPress={() => { setActiveGroup(g.key); setActiveSub(null); }}
+        <>
+          {/* Category chips — fixed under the search bar; tap to jump, highlight follows the scroll */}
+          <View>
+            <ScrollView
+              ref={chipRowRef}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.tabRow}
+            >
+              {sections.map(sec => {
+                const active = shownActive === sec.key;
+                return (
+                  <TouchableOpacity
+                    key={sec.key}
+                    style={[styles.tabChip, active && styles.tabChipActive]}
+                    onPress={() => jumpTo(sec.key)}
+                    onLayout={e => { chipX.current[sec.key] = { x: e.nativeEvent.layout.x, w: e.nativeEvent.layout.width }; }}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text style={[styles.tabChipText, active && styles.tabChipTextActive]}>{sec.title}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+
+          <ScrollView
+            ref={listRef}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            onScroll={onListScroll}
+            scrollEventThrottle={32}
+            contentContainerStyle={{ paddingBottom: cartCount > 0 ? 160 : 40 }}
+          >
+            {sections.map((sec, i) => (
+              <View
+                key={sec.key}
+                style={[styles.section, i > 0 && styles.sectionDivider]}
+                onLayout={e => onSectionLayout(sec.key, e.nativeEvent.layout.y)}
               >
-                <Text style={[styles.tabChipText, effectiveGroup === g.key && styles.tabChipTextActive]}>
-                  {titleCase(g.label)}
-                </Text>
-              </TouchableOpacity>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionTitle}>{sec.title}</Text>
+                  <Text style={styles.sectionCount}>{t('common.items', { n: sec.items.length })}</Text>
+                </View>
+                {sec.items.map(item => (
+                  <MenuItemRow
+                    key={item.id}
+                    item={item}
+                    onTap={() => router.push(`/item/${item.id}`)}
+                    onAdd={() => quickAdd(item)}
+                    fmtPrice={fmtPrice}
+                  />
+                ))}
+              </View>
             ))}
           </ScrollView>
-
-          {!shownSub ? (
-            <View style={styles.catList}>
-              {categories.map((cat, i) => (
-                <TouchableOpacity
-                  key={cat.key}
-                  style={[styles.catCard, i < categories.length - 1 && styles.catCardBorder]}
-                  activeOpacity={0.6}
-                  onPress={() => setActiveSub(cat.key)}
-                >
-                  {cat.firstImageUrl ? (
-                    <Image source={{ uri: cat.firstImageUrl }} style={styles.catThumb} />
-                  ) : (
-                    <View style={styles.catIcon}>
-                      <Ionicons name="restaurant-outline" size={24} color={Colors.green} />
-                    </View>
-                  )}
-                  <View style={styles.catInfo}>
-                    <Text style={styles.catName}>{titleCase(cat.label)}</Text>
-                    <Text style={styles.catCount}>{cat.items.length} item</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={Colors.brownLight} />
-                </TouchableOpacity>
-              ))}
-            </View>
-          ) : (
-            <View style={styles.catList}>
-              <TouchableOpacity style={styles.catBackBtn} onPress={() => setActiveSub(null)} disabled={!!autoSub && !activeSub}>
-                {!(autoSub && !activeSub) && <Ionicons name="chevron-back" size={18} color={Colors.green} />}
-                <Text style={styles.catBackText}>{titleCase(currentCat?.label || '')}</Text>
-                <Text style={styles.catBackCount}>{currentCat?.items.length} item</Text>
-              </TouchableOpacity>
-              {currentCat?.items.map(item => (
-                <MenuItemRow
-                  key={item.id}
-                  item={item}
-                  onTap={() => router.push(`/item/${item.id}`)}
-                  onAdd={() => quickAdd(item)}
-                  fmtPrice={fmtPrice}
-                />
-              ))}
-            </View>
-          )}
-        </ScrollView>
+        </>
       )}
 
       {/* Floating Cart Bar */}
@@ -166,7 +223,7 @@ export default function MenuScreen() {
             <View style={styles.cartBadge}>
               <Text style={styles.cartBadgeText}>{cartCount}</Text>
             </View>
-            <Text style={styles.cartBarLabel}>Lihat Keranjang</Text>
+            <Text style={styles.cartBarLabel}>{t('menu.viewCart')}</Text>
           </View>
           <Text style={styles.cartBarPrice}>{fmtPrice(subtotal)}</Text>
         </TouchableOpacity>
@@ -186,23 +243,17 @@ const styles = StyleSheet.create({
   searchCount: { fontFamily: Font.regular, fontSize: 12, color: Colors.textSoft, marginBottom: 10, paddingHorizontal: Spacing.xxl },
   listContent: { paddingHorizontal: Spacing.xxl, paddingBottom: 40 },
 
-  tabRow: { gap: 8, paddingHorizontal: Spacing.xxl, marginBottom: 16 },
+  tabRow: { gap: 8, paddingHorizontal: Spacing.xxl, paddingBottom: 12 },
   tabChip: { height: 38, paddingHorizontal: 16, borderRadius: 19, backgroundColor: 'transparent', borderWidth: 1, borderColor: '#DDD6C8', alignItems: 'center', justifyContent: 'center' },
   tabChipActive: { backgroundColor: Colors.green, borderColor: Colors.green, shadowColor: Colors.green, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 6, elevation: 3 },
   tabChipText: { fontFamily: Font.semibold, fontSize: 13, color: Colors.brown },
   tabChipTextActive: { color: '#fff' },
 
-  catList: { paddingHorizontal: Spacing.xxl },
-  catCard: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16, paddingHorizontal: 4, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 12, elevation: 3 },
-  catCardBorder: { borderBottomWidth: 1, borderBottomColor: '#ECE7DC' },
-  catIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#E3EFEC', alignItems: 'center', justifyContent: 'center' },
-  catThumb: { width: 56, height: 56, borderRadius: 16, overflow: 'hidden' as const, backgroundColor: '#E3EFEC' },
-  catInfo: { flex: 1 },
-  catName: { fontFamily: Font.bold, fontSize: 16, color: Colors.text },
-  catCount: { fontFamily: Font.regular, fontSize: 13, color: Colors.textSoft, marginTop: 2 },
-  catBackBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 16, paddingVertical: 4 },
-  catBackText: { fontFamily: Font.bold, fontSize: 16, color: Colors.green },
-  catBackCount: { fontFamily: Font.regular, fontSize: 13, color: Colors.textSoft, marginLeft: 8 },
+  section: { paddingHorizontal: Spacing.xxl, paddingTop: 8, paddingBottom: 8 },
+  sectionDivider: { borderTopWidth: 1, borderTopColor: '#ECE7DC', marginTop: 8, paddingTop: 20 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 12 },
+  sectionTitle: { fontFamily: Font.displayBold, fontSize: 20, color: Colors.text },
+  sectionCount: { fontFamily: Font.regular, fontSize: 13, color: Colors.textSoft },
 
   errorCard: { backgroundColor: Colors.white, borderRadius: 20, paddingVertical: 32, paddingHorizontal: 28, alignItems: 'center' as const, gap: 14, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 12, elevation: 3 },
   errorText: { fontFamily: Font.semibold, fontSize: 16, color: Colors.text, textAlign: 'center' as const },

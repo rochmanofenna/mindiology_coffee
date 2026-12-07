@@ -4,6 +4,7 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import * as Sentry from '@sentry/react-native';
 import { Colors, Font, Spacing } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
+import { tr } from '@/i18n';
 
 interface Props {
   children: ReactNode;
@@ -41,9 +42,9 @@ export class ErrorBoundary extends Component<Props, State> {
           <View style={styles.iconWrap}>
             <Ionicons name="warning-outline" size={40} color={Colors.gold} />
           </View>
-          <Text style={styles.title}>Terjadi Kesalahan</Text>
+          <Text style={styles.title}>{tr('error.title')}</Text>
           <Text style={styles.desc}>
-            {this.props.fallbackMessage || 'Aplikasi mengalami masalah. Coba lagi.'}
+            {this.props.fallbackMessage || tr('error.desc')}
           </Text>
           {__DEV__ && this.state.error && (
             <Text style={styles.debug} numberOfLines={4}>
@@ -52,7 +53,7 @@ export class ErrorBoundary extends Component<Props, State> {
           )}
           <TouchableOpacity style={styles.retryBtn} onPress={this.handleRetry}>
             <Ionicons name="refresh" size={16} color="#fff" />
-            <Text style={styles.retryText}>Coba Lagi</Text>
+            <Text style={styles.retryText}>{tr('common.retry')}</Text>
           </TouchableOpacity>
         </View>
       );

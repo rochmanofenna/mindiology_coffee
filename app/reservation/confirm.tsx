@@ -1,19 +1,23 @@
 // app/reservation/confirm.tsx — Reservation Confirmation & Success
 import { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { Colors, Font, Spacing } from '@/constants/theme';
+import { useLang } from '@/i18n';
+import { CONFIG } from '@/constants/config';
+import { dayNames as dayNamesFor, monthsLong, monthsShort } from '@/utils/formatting';
 import { useReservation, type Reservation } from '@/context/ReservationContext';
 import { createReservation } from '@/services/api';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 function SuccessScreen({ reservation, onDone }: { reservation: Reservation; onDone: () => void }) {
+  const { t } = useLang();
   const dateObj = new Date(reservation.date);
-  const dayNames = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-  const monthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const dayNames = dayNamesFor();
+  const monthNames = monthsLong();
   const dateFormatted = `${dayNames[dateObj.getDay()]}, ${dateObj.getDate()} ${monthNames[dateObj.getMonth()]} ${dateObj.getFullYear()}`;
 
   return (
@@ -21,8 +25,8 @@ function SuccessScreen({ reservation, onDone }: { reservation: Reservation; onDo
       <View style={successStyles.checkCircle}>
         <Ionicons name="checkmark" size={36} color="#fff" />
       </View>
-      <Text style={successStyles.title}>Reservasi Dikonfirmasi!</Text>
-      <Text style={successStyles.subtitle}>Kami menunggu kedatangan Anda</Text>
+      <Text style={successStyles.title}>{t('res.confirmed')}</Text>
+      <Text style={successStyles.subtitle}>{t('res.seeYou')}</Text>
 
       <View style={successStyles.card}>
         <View style={successStyles.row}>
@@ -39,7 +43,7 @@ function SuccessScreen({ reservation, onDone }: { reservation: Reservation; onDo
         </View>
         <View style={successStyles.row}>
           <Ionicons name="people-outline" size={16} color={Colors.green} />
-          <Text style={successStyles.label}>{reservation.partySize} orang</Text>
+          <Text style={successStyles.label}>{reservation.partySize} {reservation.partySize === 1 ? t('res.person') : t('res.people')}</Text>
         </View>
         {reservation.specialRequests ? (
           <View style={successStyles.row}>
@@ -49,21 +53,22 @@ function SuccessScreen({ reservation, onDone }: { reservation: Reservation; onDo
         ) : null}
 
         <View style={successStyles.divider} />
-        <Text style={successStyles.code}>Kode Reservasi</Text>
+        <Text style={successStyles.code}>{t('res.code')}</Text>
         <Text style={successStyles.codeValue}>{reservation.id}</Text>
       </View>
 
       <TouchableOpacity style={successStyles.doneBtn} activeOpacity={0.8} onPress={onDone}>
-        <Text style={successStyles.doneBtnText}>Kembali ke Beranda</Text>
+        <Text style={successStyles.doneBtnText}>{t('common.backHome')}</Text>
       </TouchableOpacity>
     </View>
   );
 }
 
-export default function ConfirmReservation() {
+function ConfirmReservation() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { selectedBranch, selectedDate, selectedTime, partySize, notes, setNotes, addReservation, reset } = useReservation();
+  const { t } = useLang();
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [confirmedReservation, setConfirmedReservation] = useState<Reservation | null>(null);
@@ -78,8 +83,8 @@ export default function ConfirmReservation() {
   }
 
   const dateObj = new Date(selectedDate);
-  const dayNames = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const dayNames = dayNamesFor();
+  const monthNames = monthsShort();
   const dateFormatted = `${dayNames[dateObj.getDay()]}, ${dateObj.getDate()} ${monthNames[dateObj.getMonth()]} ${dateObj.getFullYear()}`;
 
   const handleConfirm = async () => {
@@ -97,7 +102,7 @@ export default function ConfirmReservation() {
         notes: notes || '',
       });
       const reservationId = result.reservationCode || result.data?.reservationCode || result.id || '';
-      if (!reservationId) throw new Error('Reservasi belum berhasil. Silakan coba lagi atau hubungi outlet.');
+      if (!reservationId) throw new Error(t('res.failed'));
 
       const reservation: Reservation = {
         id: reservationId,
@@ -116,7 +121,7 @@ export default function ConfirmReservation() {
       setSuccess(true);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (e: any) {
-      setError('Reservasi belum berhasil. Silakan coba lagi atau hubungi outlet.');
+      setError(t('res.failed'));
     } finally {
       setLoading(false);
     }
@@ -139,21 +144,21 @@ export default function ConfirmReservation() {
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
           <Ionicons name="chevron-back" size={22} color={Colors.text} />
         </TouchableOpacity>
-        <Text style={styles.title}>Konfirmasi</Text>
+        <Text style={styles.title}>{t('res.confirmTitle')}</Text>
         <View style={{ width: 36 }} />
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 120 }}>
         {/* Summary Card */}
         <View style={styles.summaryCard}>
-          <Text style={styles.summaryTitle}>Detail Reservasi</Text>
+          <Text style={styles.summaryTitle}>{t('res.details')}</Text>
 
           <View style={styles.summaryRow}>
             <View style={styles.summaryIconWrap}>
               <Ionicons name="cafe" size={18} color={Colors.green} />
             </View>
             <View>
-              <Text style={styles.summaryLabel}>Lokasi</Text>
+              <Text style={styles.summaryLabel}>{t('res.location')}</Text>
               <Text style={styles.summaryValue}>{selectedBranch.name}</Text>
             </View>
           </View>
@@ -163,7 +168,7 @@ export default function ConfirmReservation() {
               <Ionicons name="calendar" size={18} color={Colors.green} />
             </View>
             <View>
-              <Text style={styles.summaryLabel}>Tanggal</Text>
+              <Text style={styles.summaryLabel}>{t('res.date')}</Text>
               <Text style={styles.summaryValue}>{dateFormatted}</Text>
             </View>
           </View>
@@ -173,7 +178,7 @@ export default function ConfirmReservation() {
               <Ionicons name="time" size={18} color={Colors.green} />
             </View>
             <View>
-              <Text style={styles.summaryLabel}>Waktu</Text>
+              <Text style={styles.summaryLabel}>{t('res.time')}</Text>
               <Text style={styles.summaryValue}>{selectedTime} WIB</Text>
             </View>
           </View>
@@ -183,20 +188,20 @@ export default function ConfirmReservation() {
               <Ionicons name="people" size={18} color={Colors.green} />
             </View>
             <View>
-              <Text style={styles.summaryLabel}>Jumlah Tamu</Text>
-              <Text style={styles.summaryValue}>{partySize} orang</Text>
+              <Text style={styles.summaryLabel}>{t('res.guests')}</Text>
+              <Text style={styles.summaryValue}>{partySize} {partySize === 1 ? t('res.person') : t('res.people')}</Text>
             </View>
           </View>
         </View>
 
         {/* Notes */}
         <View style={styles.notesSection}>
-          <Text style={styles.notesTitle}>Catatan Khusus</Text>
+          <Text style={styles.notesTitle}>{t('item.notes')}</Text>
           <TextInput
             style={styles.notesInput}
             value={notes}
             onChangeText={setNotes}
-            placeholder="Contoh: perayaan ulang tahun, kursi tinggi untuk bayi..."
+            placeholder={t('res.notesPlaceholder')}
             placeholderTextColor={Colors.textSoft + '88'}
             multiline
             numberOfLines={3}
@@ -216,11 +221,11 @@ export default function ConfirmReservation() {
         <TouchableOpacity activeOpacity={0.8} onPress={handleConfirm} disabled={loading}>
           <LinearGradient colors={[Colors.green, Colors.greenDeep]} style={styles.ctaBtn}>
             {loading ? (
-              <Text style={styles.ctaText}>Memproses...</Text>
+              <Text style={styles.ctaText}>{t('cart.processing')}</Text>
             ) : (
               <>
                 <Ionicons name="checkmark-circle" size={20} color="#fff" />
-                <Text style={styles.ctaText}>Konfirmasi Reservasi</Text>
+                <Text style={styles.ctaText}>{t('res.confirmCta')}</Text>
               </>
             )}
           </LinearGradient>
@@ -272,3 +277,9 @@ const successStyles = StyleSheet.create({
   doneBtn: { backgroundColor: Colors.green, width: '100%', height: 50, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   doneBtnText: { fontFamily: Font.bold, color: '#fff', fontSize: 15 },
 });
+
+// Reservations aren't in 1.0: the route redirects home instead of showing a hidden flow.
+export default function ConfirmReservationRoute() {
+  if (!CONFIG.RESERVATIONS_ENABLED) return <Redirect href="/" />;
+  return <ConfirmReservation />;
+}

@@ -35,6 +35,7 @@ import { setPendingCashierQr } from '../payment-status';
 import { useAuth } from '@/context/AuthContext';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLang, tr, type StringKey } from '@/i18n';
 import {
   titleCase,
   relativeTime,
@@ -85,11 +86,11 @@ type StepIcon =
   | typeof StepBell
   | typeof StepStar;
 
-const STEPS: { label: string; doneIcon: StepIcon; currentIcon: StepIcon; futureIcon: StepIcon }[] = [
-  { label: 'Diterima',    doneIcon: StepCheckmark, currentIcon: StepClock, futureIcon: StepClock },
-  { label: 'Diproses',    doneIcon: StepCheckmark, currentIcon: StepFlame, futureIcon: StepFlame },
-  { label: 'Siap Diambil', doneIcon: StepCheckmark, currentIcon: StepBell,  futureIcon: StepBell  },
-  { label: 'Selesai',     doneIcon: StepStar,      currentIcon: StepStar,  futureIcon: StepStar  },
+const STEPS: { label: StringKey; doneIcon: StepIcon; currentIcon: StepIcon; futureIcon: StepIcon }[] = [
+  { label: 'status.received', doneIcon: StepCheckmark, currentIcon: StepClock, futureIcon: StepClock },
+  { label: 'status.processing', doneIcon: StepCheckmark, currentIcon: StepFlame, futureIcon: StepFlame },
+  { label: 'status.readyPickup', doneIcon: StepCheckmark, currentIcon: StepBell,  futureIcon: StepBell  },
+  { label: 'status.completed', doneIcon: StepStar,      currentIcon: StepStar,  futureIcon: StepStar  },
 ];
 
 const STATUS_TO_STEP: Record<OrderStatus, number> = {
@@ -212,6 +213,7 @@ function QueueNumber({
 /* ── Status stepper ──────────────────────────────────────────────────── */
 
 function StatusStepper({ status, dim = false }: { status: OrderStatus; dim?: boolean }) {
+  const { t } = useLang();
   const currentStep = STATUS_TO_STEP[status] ?? 0;
 
   return (
@@ -254,11 +256,11 @@ function StatusStepper({ status, dim = false }: { status: OrderStatus; dim?: boo
                     isFuture && styles.stepLabelFuture,
                   ]}
                 >
-                  {step.label}
+                  {t(step.label)}
                 </Text>
                 {isCurrent && ESTIMATE_MINUTES[idx] !== undefined && (
                   <Text style={styles.stepEstimate}>
-                    Estimasi ~{ESTIMATE_MINUTES[idx]} menit
+                    {t('orders.estimate', { n: ESTIMATE_MINUTES[idx] })}
                   </Text>
                 )}
               </View>
@@ -288,26 +290,27 @@ function StatusStepper({ status, dim = false }: { status: OrderStatus; dim?: boo
 /* ── Waiting-for-payment banner ───────────────────────────────────────── */
 
 function CashierPendingBanner({ onShowQr, onDismiss }: { onShowQr?: () => void; onDismiss?: () => void }) {
+  const { t } = useLang();
   return (
     <View style={styles.waitingBanner}>
       <View style={styles.waitingIconWrap}>
         <PaymentWaitAnimated size={20} color={Colors.green} strokeWidth={1.8} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={styles.waitingTitle}>Tunjukkan QR ke Kasir</Text>
+        <Text style={styles.waitingTitle}>{t('orders.showQrTitle')}</Text>
         <Text style={styles.waitingSubtitle}>
-          Pesananmu baru dikirim ke dapur setelah kasir scan QR ini dan kamu membayar di kasir.
+          {t('orders.cashierExplain')}
         </Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
           {onShowQr && (
             <TouchableOpacity activeOpacity={0.8} style={styles.waitingAction} onPress={onShowQr}>
-              <Text style={styles.waitingActionText}>Tampilkan QR</Text>
+              <Text style={styles.waitingActionText}>{t('orders.showQr')}</Text>
               <ArrowRight size={13} color={Colors.green} strokeWidth={2} />
             </TouchableOpacity>
           )}
           {onDismiss && (
             <TouchableOpacity activeOpacity={0.8} style={styles.waitingAction} onPress={onDismiss}>
-              <Text style={[styles.waitingActionText, { color: Dark.textSecondary }]}>Sudah dibayar</Text>
+              <Text style={[styles.waitingActionText, { color: Dark.textSecondary }]}>{t('orders.alreadyPaid')}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -323,6 +326,7 @@ function WaitingPaymentBanner({
   paymentMethodID?: string;
   onOpenPayment?: () => void;
 }) {
+  const { t } = useLang();
   const label = paymentMethodLabel(paymentMethodID);
   const hasPaymentApp = paymentMethodID && /dana|ovo|gopay|shopee/i.test(paymentMethodID);
 
@@ -332,11 +336,11 @@ function WaitingPaymentBanner({
         <PaymentWaitAnimated size={20} color={Colors.green} strokeWidth={1.8} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={styles.waitingTitle}>Menunggu Pembayaran</Text>
+        <Text style={styles.waitingTitle}>{t('orders.waitingPayment')}</Text>
         <Text style={styles.waitingSubtitle}>
           {hasPaymentApp
-            ? `Selesaikan pembayaran di ${label} untuk memulai pesananmu.`
-            : 'Selesaikan pembayaran untuk memulai pesananmu.'}
+            ? t('orders.finishPaymentIn', { method: label })
+            : t('orders.finishPayment')}
         </Text>
         {hasPaymentApp && onOpenPayment && (
           <TouchableOpacity
@@ -357,7 +361,8 @@ function WaitingPaymentBanner({
 
 function StuckPaymentBanner({ orderId, branchCode }: { orderId: string; branchCode: string }) {
   const { branch } = useBranch();
-  const branchLabel = branch?.branchCode === branchCode ? (branch?.branchName || 'kasir') : 'kasir';
+  const { t } = useLang();
+  const branchLabel = branch?.branchCode === branchCode ? (branch?.branchName || t('orders.theCashier')) : t('orders.theCashier');
 
   const onContact = useCallback(() => {
     const message = encodeURIComponent(
@@ -373,12 +378,12 @@ function StuckPaymentBanner({ orderId, branchCode }: { orderId: string; branchCo
         <AlertDot />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={styles.stuckTitle}>Pembayaran Diterima</Text>
+        <Text style={styles.stuckTitle}>{t('orders.paymentReceived')}</Text>
         <Text style={styles.stuckSubtitle}>
-          Ada kendala teknis saat pengiriman ke kitchen. Tunjukkan nomor pesanan ke {branchLabel} — mereka bisa memproses langsung dari POS.
+          {t('orders.stuckExplain', { branch: branchLabel })}
         </Text>
         <TouchableOpacity activeOpacity={0.8} style={styles.stuckAction} onPress={onContact}>
-          <Text style={styles.stuckActionText}>Email Dukungan</Text>
+          <Text style={styles.stuckActionText}>{t('common.emailSupport')}</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -398,6 +403,7 @@ function AlertDot() {
 function ActiveOrderCard({ order }: { order: Order }) {
   const router = useRouter();
   const { removeActiveOrder } = useOrder();
+  const { t } = useLang();
   const [expanded, setExpanded] = useState(false);
   const isCashier = isCashierOrder(order) && order.status !== 'cancelled';
 
@@ -494,7 +500,7 @@ function ActiveOrderCard({ order }: { order: Order }) {
           {/* Top-right metadata block — flows beside the bleeding queue number */}
           <View style={styles.headerRow}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.orderIdEyebrow}>ORDER ID</Text>
+              <Text style={styles.orderIdEyebrow}>{t('orders.orderId')}</Text>
               <Text style={styles.orderIdValue} numberOfLines={1}>
                 #{order.orderId}
               </Text>
@@ -507,13 +513,13 @@ function ActiveOrderCard({ order }: { order: Order }) {
             {isCancelled && (
               <View style={styles.cancelledPill}>
                 <CancelX size={11} color="#FFFFFF" strokeWidth={2} />
-                <Text style={styles.cancelledPillText}>Dibatalkan</Text>
+                <Text style={styles.cancelledPillText}>{t('status.cancelled')}</Text>
               </View>
             )}
           </View>
 
           <Text style={styles.itemsSummary}>
-            {itemCount} item · {fmtPrice(order.total)}
+            {t('common.items', { n: itemCount })} · {fmtPrice(order.total)}
           </Text>
 
           {/* Waiting payment banner — stuck variant wins when payment settled but POS didn't receive */}
@@ -537,7 +543,7 @@ function ActiveOrderCard({ order }: { order: Order }) {
           {/* Cancelled state: explanatory body */}
           {isCancelled && (
             <Text style={styles.cancelledReason}>
-              Pesanan dibatalkan karena pembayaran tidak diselesaikan.
+              {t('orders.cancelledUnpaid')}
             </Text>
           )}
 
@@ -545,7 +551,7 @@ function ActiveOrderCard({ order }: { order: Order }) {
           {expanded && (
             <View style={styles.detailsBlock}>
               <View style={styles.detailsDivider} />
-              <Text style={styles.detailsHeading}>Pesanan</Text>
+              <Text style={styles.detailsHeading}>{t('orders.items')}</Text>
               {order.items.map((it, i) => (
                 <View key={i} style={styles.detailsItemRow}>
                   <Text style={styles.detailsItemQty}>{it.qty}×</Text>
@@ -560,18 +566,18 @@ function ActiveOrderCard({ order }: { order: Order }) {
               <View style={styles.detailsMetaDivider} />
               {order.paymentMethodID && (
                 <View style={styles.detailsMetaRow}>
-                  <Text style={styles.detailsMetaLabel}>Pembayaran</Text>
+                  <Text style={styles.detailsMetaLabel}>{t('pay.generic')}</Text>
                   <Text style={styles.detailsMetaValue}>
                     {paymentMethodLabel(order.paymentMethodID)}
                   </Text>
                 </View>
               )}
               <View style={styles.detailsMetaRow}>
-                <Text style={styles.detailsMetaLabel}>Dipesan</Text>
+                <Text style={styles.detailsMetaLabel}>{t('orders.orderedAt')}</Text>
                 <Text style={styles.detailsMetaValue}>{formatOrderTime(order.createdAt)}</Text>
               </View>
               <View style={styles.detailsMetaRow}>
-                <Text style={styles.detailsMetaLabel}>Cabang</Text>
+                <Text style={styles.detailsMetaLabel}>{t('orders.branch')}</Text>
                 <Text style={styles.detailsMetaValue}>{order.branchCode}</Text>
               </View>
             </View>
@@ -585,14 +591,14 @@ function ActiveOrderCard({ order }: { order: Order }) {
                 onPress={handleReorder}
                 style={styles.reorderBtn}
               >
-                <Text style={styles.reorderText}>Pesan Lagi</Text>
+                <Text style={styles.reorderText}>{t('orders.reorder')}</Text>
                 <ArrowRight size={13} color={Colors.green} strokeWidth={2} />
               </TouchableOpacity>
             )}
             <View style={{ flex: 1 }} />
             <View style={styles.chevronWrap}>
               <Text style={styles.chevronLabel}>
-                {expanded ? 'Sembunyikan' : 'Rincian'}
+                {expanded ? t('orders.hide') : t('orders.details')}
               </Text>
               {expanded ? (
                 <ChevronUp size={14} color={Dark.textSecondary} strokeWidth={1.8} />
@@ -609,7 +615,7 @@ function ActiveOrderCard({ order }: { order: Order }) {
         <View style={styles.lastUpdatedTag}>
           <SyncDot size={9} color={Dark.textSecondary} strokeWidth={1.4} />
           <Text style={styles.lastUpdatedText}>
-            Diperbarui {relativeTime(order.lastPolledAt)}
+            {t('orders.updated', { time: relativeTime(order.lastPolledAt) })}
           </Text>
         </View>
       )}
@@ -620,18 +626,19 @@ function ActiveOrderCard({ order }: { order: Order }) {
 /* ── History status badge (dark variant) ─────────────────────────────── */
 
 function HistoryStatusBadge({ status }: { status: OrderStatus }) {
-  const styleByStatus: Record<OrderStatus, { bg: string; color: string; label: string }> = {
-    waiting_payment: { bg: '#FBEFD9', color: '#8A5A0B', label: 'Belum Bayar' },
-    received: { bg: '#E3EFEC', color: '#0C6B61', label: 'Diterima' },
-    processing: { bg: '#E3EFEC', color: '#0C6B61', label: 'Diproses' },
-    ready: { bg: '#E3EFEC', color: '#0C6B61', label: 'Siap' },
-    completed: { bg: '#E3EFEC', color: '#0C6B61', label: 'Selesai' },
-    cancelled: { bg: '#F7E1E4', color: '#B23A48', label: 'Dibatalkan' },
+  const { t } = useLang();
+  const styleByStatus: Record<OrderStatus, { bg: string; color: string; label: StringKey }> = {
+    waiting_payment: { bg: '#FBEFD9', color: '#8A5A0B', label: 'status.unpaid' },
+    received: { bg: '#E3EFEC', color: '#0C6B61', label: 'status.received' },
+    processing: { bg: '#E3EFEC', color: '#0C6B61', label: 'status.processing' },
+    ready: { bg: '#E3EFEC', color: '#0C6B61', label: 'status.ready' },
+    completed: { bg: '#E3EFEC', color: '#0C6B61', label: 'status.completed' },
+    cancelled: { bg: '#F7E1E4', color: '#B23A48', label: 'status.cancelled' },
   };
   const s = styleByStatus[status] ?? styleByStatus.received;
   return (
     <View style={[styles.statusBadge, { backgroundColor: s.bg }]}>
-      <Text style={[styles.statusBadgeText, { color: s.color }]}>{s.label}</Text>
+      <Text style={[styles.statusBadgeText, { color: s.color }]}>{t(s.label)}</Text>
     </View>
   );
 }
@@ -642,6 +649,7 @@ export default function OrderScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useAuth();
+  const { t } = useLang();
   const {
     activeOrders,
     orderHistory,
@@ -704,11 +712,11 @@ export default function OrderScreen() {
       <View style={styles.container}>
         <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
           <Text style={styles.screenEyebrow}>Mindiology</Text>
-          <Text style={styles.screenTitle}>Pesanan</Text>
+          <Text style={styles.screenTitle}>{t('orders.title')}</Text>
         </View>
         <View style={styles.authGate}>
           <EmptyOrderGlyph size={56} color={Dark.textPrimary} strokeWidth={1.6} />
-          <Text style={styles.authGateText}>Login untuk melihat pesanan</Text>
+          <Text style={styles.authGateText}>{t('orders.signInToSee')}</Text>
           <TouchableOpacity
             style={styles.authGateBtn}
             activeOpacity={0.85}
@@ -720,7 +728,7 @@ export default function OrderScreen() {
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
             >
-              <Text style={styles.authGateBtnText}>Masuk</Text>
+              <Text style={styles.authGateBtnText}>{t('common.signIn')}</Text>
             </LinearGradient>
           </TouchableOpacity>
         </View>
@@ -748,13 +756,13 @@ export default function OrderScreen() {
       >
         <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
           <Text style={styles.screenEyebrow}>Mindiology</Text>
-          <Text style={styles.screenTitle}>Pesanan</Text>
+          <Text style={styles.screenTitle}>{t('orders.title')}</Text>
         </View>
 
         {/* ── Active Orders ─────────────────────────────────────────── */}
         <View style={styles.section}>
           <View style={[styles.sectionHeader, styles.activeSectionHeader]}>
-            <Text style={styles.sectionTitle}>Pesanan Aktif</Text>
+            <Text style={styles.sectionTitle}>{t('orders.active')}</Text>
             {activeOrders.length > 0 && (
               <View style={styles.sectionCount}>
                 <Text style={styles.sectionCountText}>{activeOrders.length}</Text>
@@ -769,9 +777,9 @@ export default function OrderScreen() {
           ) : (
             <View style={styles.emptyCard}>
               <EmptyOrderGlyph size={56} color={Dark.textPrimary} strokeWidth={1.6} />
-              <Text style={styles.emptyTitle}>Belum ada pesanan aktif</Text>
+              <Text style={styles.emptyTitle}>{t('orders.noActive')}</Text>
               <Text style={styles.emptyDesc}>
-                Saatnya memesan hidangan favoritmu
+                {t('orders.noActiveSub')}
               </Text>
             </View>
           )}
@@ -780,7 +788,7 @@ export default function OrderScreen() {
         {/* ── Order History ─────────────────────────────────────────── */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Riwayat Pesanan</Text>
+            <Text style={styles.sectionTitle}>{t('common.orderHistory')}</Text>
           </View>
 
           {loadingHistory && orderHistory.length === 0 ? (
@@ -789,14 +797,14 @@ export default function OrderScreen() {
             </View>
           ) : historyError && orderHistory.length === 0 ? (
             <View style={styles.errorCard}>
-              <Text style={styles.errorCardTitle}>Gagal memuat riwayat</Text>
+              <Text style={styles.errorCardTitle}>{t('orders.historyFailed')}</Text>
               <Text style={styles.errorCardDesc}>{historyError}</Text>
               <TouchableOpacity
                 style={styles.errorRetryBtn}
                 activeOpacity={0.85}
                 onPress={() => user?.authkey && fetchHistory(user.authkey)}
               >
-                <Text style={styles.errorRetryText}>Coba Lagi</Text>
+                <Text style={styles.errorRetryText}>{t('common.retry')}</Text>
               </TouchableOpacity>
             </View>
           ) : orderHistory.length > 0 ? (
@@ -812,7 +820,7 @@ export default function OrderScreen() {
                     </View>
                     <View style={styles.historyCenter}>
                       <Text style={styles.historySummary}>
-                        {itemCount} item · {orderModeLabel(order.orderMode)}
+                        {t('common.items', { n: itemCount })} · {orderModeLabel(order.orderMode)}
                       </Text>
                       <Text style={styles.historyOrderId} numberOfLines={1}>
                         #{order.orderId}
@@ -832,13 +840,13 @@ export default function OrderScreen() {
                   activeOpacity={0.7}
                   onPress={() => loadMoreHistory(user.authkey)}
                 >
-                  <Text style={styles.loadMoreText}>Muat lebih banyak</Text>
+                  <Text style={styles.loadMoreText}>{t('orders.loadMore')}</Text>
                   <ChevronDown size={14} color={Colors.green} strokeWidth={2} />
                 </TouchableOpacity>
               )}
             </>
           ) : (
-            <Text style={styles.historyEmpty}>Belum ada riwayat pesanan</Text>
+            <Text style={styles.historyEmpty}>{t('orders.noHistory')}</Text>
           )}
         </View>
 
@@ -857,7 +865,7 @@ export default function OrderScreen() {
                   style={styles.ctaBtn}
                 >
                   <CtaForkKnife size={18} color={Colors.greenDeep} strokeWidth={2} />
-                  <Text style={styles.ctaText}>Pesan Sekarang</Text>
+                  <Text style={styles.ctaText}>{t('common.orderNow')}</Text>
                 </LinearGradient>
               </TouchableOpacity>
             </Animated.View>

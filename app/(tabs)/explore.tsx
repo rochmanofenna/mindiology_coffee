@@ -15,6 +15,7 @@ import { useCart } from '@/context/CartContext';
 import { STORES } from '@/constants/stores';
 import { PressableCard } from '@/components/PressableCard';
 import { SectionHeader } from '@/components/SectionHeader';
+import { useLang, type StringKey } from '@/i18n';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { titleCase } from '@/utils/formatting';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,8 +25,10 @@ const CARD_W = (SCREEN_W - 60) / 2;
 
 // No 'Terbaru' — ESB has no 'new item' flag, so it labelled arbitrary items 'Baru'.
 const FILTERS = (CONFIG.RESERVATIONS_ENABLED ? ['Semua', 'Menu', 'Reservasi'] : ['Semua', 'Menu']) as readonly string[];
+const FILTER_LABEL: Record<string, StringKey> = { Semua: 'explore.all', Menu: 'explore.menu', Reservasi: 'explore.reservation' };
 
 export default function ExploreScreen() {
+  const { t } = useLang();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { quickAdd } = useCart();
@@ -181,7 +184,7 @@ export default function ExploreScreen() {
     return (
       <View style={styles.container}>
         <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-          <Text style={styles.title}>Explore</Text>
+          <Text style={styles.title}>{t('explore.title')}</Text>
         </View>
         <SkeletonLoader variant="card" count={4} style={{ paddingHorizontal: Spacing.xxl }} />
       </View>
@@ -193,14 +196,14 @@ export default function ExploreScreen() {
     return (
       <View style={styles.container}>
         <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-          <Text style={styles.title}>Explore</Text>
+          <Text style={styles.title}>{t('explore.title')}</Text>
         </View>
         <View style={styles.errorCard}>
           <Ionicons name="cloud-offline-outline" size={40} color={Colors.textSoft} />
-          <Text style={styles.errorText}>Gagal memuat data</Text>
+          <Text style={styles.errorText}>{t('common.loadError')}</Text>
           <Text style={styles.errorSub}>{error}</Text>
           <TouchableOpacity style={styles.retryBtn} onPress={reload} activeOpacity={0.7}>
-            <Text style={styles.retryText}>Coba Lagi</Text>
+            <Text style={styles.retryText}>{t('common.retry')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -211,13 +214,13 @@ export default function ExploreScreen() {
     <View style={styles.container}>
       {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <Text style={styles.title}>Explore</Text>
+        <Text style={styles.title}>{t('explore.title')}</Text>
         <View style={styles.searchBox}>
           <Ionicons name="search" size={18} color={Colors.textSoft} />
           <TextInput
             value={search}
             onChangeText={setSearch}
-            placeholder="Cari menu atau lokasi..."
+            placeholder={t('explore.search')}
             placeholderTextColor={Colors.textSoft}
             style={styles.searchInput}
           />
@@ -244,7 +247,7 @@ export default function ExploreScreen() {
             activeOpacity={0.7}
           >
             <Text style={[styles.filterText, activeFilter === f && styles.filterTextActive]}>
-              {f}
+              {t(FILTER_LABEL[f] ?? 'explore.all')}
             </Text>
           </TouchableOpacity>
         ))}
@@ -268,7 +271,7 @@ export default function ExploreScreen() {
         {searchResults ? (
           <View style={styles.section}>
             <Text style={styles.resultCount}>
-              {searchResults.length} hasil untuk &quot;{search}&quot;
+              {t('menu.results', { n: searchResults.length, q: search })}
             </Text>
             {searchResults.slice(0, 20).map(item => (
               <PressableCard
@@ -301,7 +304,7 @@ export default function ExploreScreen() {
                 {/* Menu Highlights — 2-column grid */}
                 <View style={styles.section}>
                   <SectionHeader
-                    title="Menu Highlights"
+                    title={t('explore.highlights')}
                     onSeeAll={() => router.push('/menu' as any)}
                   />
                   {loading ? (
@@ -315,14 +318,14 @@ export default function ExploreScreen() {
 
                 {/* Lokasi Kami */}
                 <View style={styles.section}>
-                  <SectionHeader title="Lokasi Kami" />
+                  <SectionHeader title={t('common.ourLocations')} />
                   {renderLocations()}
                 </View>
 
                 {/* Kategori — hide "Lihat semua" if there's only one tab group (the link implies more) */}
                 <View style={styles.section}>
                   <SectionHeader
-                    title="Kategori"
+                    title={t('explore.categories')}
                     onSeeAll={tabGroups.length > 1 ? () => router.push('/menu' as any) : undefined}
                   />
                   {renderCategoryPills()}
@@ -334,7 +337,7 @@ export default function ExploreScreen() {
             {activeFilter === 'Menu' && (
               <View style={styles.section}>
                 <SectionHeader
-                  title="Semua Menu"
+                  title={t('explore.allMenu')}
                   onSeeAll={() => router.push('/menu' as any)}
                 />
                 <View style={styles.grid}>

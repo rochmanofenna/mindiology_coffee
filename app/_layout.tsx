@@ -10,6 +10,7 @@ import { useFonts as useDMSans, DMSans_400Regular, DMSans_500Medium, DMSans_600S
 import { useFonts as useFraunces, Fraunces_500Medium, Fraunces_600SemiBold, Fraunces_700Bold, Fraunces_800ExtraBold, Fraunces_900Black } from '@expo-google-fonts/fraunces';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { LanguageProvider } from '@/i18n';
 import { BranchProvider } from '@/context/BranchContext';
 import { CartProvider } from '@/context/CartContext';
 import { ReservationProvider } from '@/context/ReservationContext';
@@ -193,6 +194,7 @@ function RootLayout() {
 
   return (
     <SafeAreaProvider>
+      <LanguageProvider>
       <ErrorBoundary>
       <AuthProvider>
         <BranchProvider>
@@ -206,6 +208,7 @@ function RootLayout() {
         </BranchProvider>
       </AuthProvider>
       </ErrorBoundary>
+      </LanguageProvider>
     </SafeAreaProvider>
   );
 }
