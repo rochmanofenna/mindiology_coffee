@@ -1,6 +1,7 @@
 // context/AuthContext.tsx — Authentication state manager
-// Supports: Sign in with Apple, Guest mode.
-// Apple users can browse without ESB link; phone linking happens at checkout.
+// Supports: Sign in with Apple (iOS), Sign in with Google (Android), Guest mode.
+// Apple/Google users can browse without ESB link; phone linking happens at checkout.
+// Both are device-only identities: there is no server-side account.
 import React, { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import * as AppleAuthentication from 'expo-apple-authentication';
@@ -20,7 +21,11 @@ import {
 } from '@/utils/cache';
 
 // 'legacy' preserves compatibility with users cached under the prior auth scheme.
-export type LoginMethod = 'legacy' | 'apple' | 'guest';
+export type LoginMethod = 'legacy' | 'apple' | 'google' | 'guest';
+
+/** Signed in with Apple or Google (no ESB login of their own; phone is collected at checkout). */
+export const isSocialLogin = (u: Pick<User, 'loginMethod'> | null | undefined) =>
+  u?.loginMethod === 'apple' || u?.loginMethod === 'google';
 
 export interface User {
   phone: string;
@@ -32,6 +37,9 @@ export interface User {
   // Apple Sign In fields
   appleUserID?: string;
   appleEmail?: string;
+  // Google Sign In fields (Android)
+  googleUserID?: string;
+  googleEmail?: string;
   loginMethod: LoginMethod;
   esbLinked: boolean;
 }
@@ -42,6 +50,8 @@ interface AuthState {
   isGuest: boolean;
   login: (phone: string, authkey: string, branch: string, verifiedName?: string) => Promise<void>;
   loginWithApple: () => Promise<void>;
+  /** Android only. Rejects with code 'ERR_REQUEST_CANCELED' if the user backs out. */
+  loginWithGoogle: () => Promise<void>;
   linkESBAccount: (phone: string, authkey: string, branch: string) => Promise<void>;
   /**
    * Set a phone number on the current user locally, without contacting ESB.
@@ -69,6 +79,18 @@ function determineTier(points: number): 'Perunggu' | 'Perak' | 'Emas' {
 // here and triggered "Invalid key" errors on Apple Sign In flows (Sentry: REACT-NATIVE-1).
 const appleIdentityKey = (userID: string) => `apple_identity_${userID}`;
 const appleEsbLinkKey = (userID: string) => `apple_esb_link_${userID}`;
+const googleEsbLinkKey = (userID: string) => `google_esb_link_${userID}`;
+
+// Loaded lazily and only on Android: the native module isn't linked on iOS
+// (react-native.config.js), so importing it there would crash.
+function googleSignin() {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const mod = require('@react-native-google-signin/google-signin') as typeof import('@react-native-google-signin/google-signin');
+  // No webClientId: we only need the Google account's id, name and email on
+  // the device (same model as Sign in with Apple), not a server token.
+  mod.GoogleSignin.configure({});
+  return mod;
+}
 
 /**
  * Resolve a member's display name + memberID for a given phone.
@@ -300,6 +322,73 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // ─── Sign in with Google (Android) ───
+  const loginWithGoogle = useCallback(async () => {
+    if (Platform.OS !== 'android') throw new Error('Google Sign-In is only available on Android');
+    const { GoogleSignin, isSuccessResponse, isErrorWithCode, statusCodes } = googleSignin();
+    let step = 'hasPlayServices';
+    try {
+      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      step = 'signIn';
+      const res = await GoogleSignin.signIn();
+      if (!isSuccessResponse(res)) {
+        throw Object.assign(new Error('Google sign-in cancelled'), { code: 'ERR_REQUEST_CANCELED' });
+      }
+      const { id: googleUserID, name, email } = res.data.user;
+
+      // Previously linked ESB member on this device?
+      let linkedData: { phone: string; authkey: string; branch: string } | null = null;
+      try {
+        step = 'readEsbLink';
+        const stored = await SecureStore.getItemAsync(googleEsbLinkKey(googleUserID));
+        if (stored) linkedData = JSON.parse(stored);
+      } catch { /* ignore */ }
+
+      let next: User = {
+        phone: '',
+        authkey: '',
+        name: name || email || 'Member',
+        memberCode: '',
+        points: 0,
+        tier: 'Perunggu',
+        googleUserID,
+        googleEmail: email,
+        loginMethod: 'google',
+        esbLinked: false,
+      };
+      if (linkedData?.authkey) {
+        step = 'resolveMember';
+        const member = await resolveMember(linkedData.branch, linkedData.phone);
+        next = {
+          ...next,
+          phone: linkedData.phone,
+          authkey: linkedData.authkey,
+          name: member.fullName || next.name,
+          memberCode: member.memberCode || '',
+          esbLinked: true,
+        };
+      }
+
+      step = 'persistUser';
+      setUser(next);
+      setIsGuest(false);
+      await Promise.all([
+        persistUser(next),
+        linkedData?.authkey ? SecureStore.setItemAsync('auth_token', linkedData.authkey) : Promise.resolve(),
+        storageRemove(GUEST_KEY),
+      ]);
+    } catch (err: any) {
+      const cancelled = err?.code === 'ERR_REQUEST_CANCELED'
+        || (isErrorWithCode(err) && (err.code === statusCodes.SIGN_IN_CANCELLED || err.code === statusCodes.IN_PROGRESS));
+      if (cancelled) throw Object.assign(err instanceof Error ? err : new Error('cancelled'), { code: 'ERR_REQUEST_CANCELED' });
+      Sentry.captureException(err, {
+        tags: { context: 'google_sign_in', step, platform: Platform.OS },
+        extra: { errorCode: err?.code, errorMessage: err?.message, osVersion: Platform.Version },
+      });
+      throw err;
+    }
+  }, []);
+
   // ─── Link ESB account to Apple user ───
   const linkESBAccount = useCallback(async (phone: string, authkey: string, branch: string) => {
     if (!user) return;
@@ -330,11 +419,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         JSON.stringify({ phone, authkey, branch }),
       );
     }
+    if (user.googleUserID) {
+      await SecureStore.setItemAsync(
+        googleEsbLinkKey(user.googleUserID),
+        JSON.stringify({ phone, authkey, branch }),
+      );
+    }
   }, [user]);
 
   // ─── Logout ───
   const logout = useCallback(async () => {
-    const appleUserID = user?.appleUserID;
+    if (user?.loginMethod === 'google' && Platform.OS === 'android') {
+      // Forget the chosen Google account so the next sign-in shows the account picker.
+      try { await googleSignin().GoogleSignin.signOut(); } catch { /* ignore */ }
+    }
     await Promise.all([
       cacheClear(AUTH_USER_KEY),
       SecureStore.deleteItemAsync('auth_token'),
@@ -365,11 +463,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
 
+    // Google users: revoke the app's access to their Google account, then sign out.
+    // Like the Apple revoke, a failure here never blocks the deletion.
+    const googleUserID = user?.googleUserID;
+    if (googleUserID && Platform.OS === 'android') {
+      try {
+        const { GoogleSignin } = googleSignin();
+        await GoogleSignin.revokeAccess();
+        await GoogleSignin.signOut();
+      } catch (err) {
+        Sentry.captureException(err, { tags: { context: 'google_revoke' } });
+      }
+    }
+
     await Promise.all([
       cacheClear(AUTH_USER_KEY),
       SecureStore.deleteItemAsync('auth_token'),
       storageRemove(GUEST_KEY),
       cacheClear(CART_KEY),
+      googleUserID ? SecureStore.deleteItemAsync(googleEsbLinkKey(googleUserID)) : Promise.resolve(),
       cacheClear('cache:active_orders'),
       cacheClear('cache:order_history'),
       // Clear Apple-specific keys if applicable
@@ -406,7 +518,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         user, isLoading, isGuest,
-        login, loginWithApple, linkESBAccount, setApplePhoneLocal,
+        login, loginWithApple, loginWithGoogle, linkESBAccount, setApplePhoneLocal,
         logout, setGuest: setGuestMode, updateName, deleteAccount,
       }}
     >

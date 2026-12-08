@@ -133,7 +133,7 @@ export default function ProfileScreen() {
           </LinearGradient>
         </View>
         <Text style={styles.name}>{user?.name || t('profile.guest')}</Text>
-        <Text style={styles.memberSince}>{user?.memberCode ? t('profile.memberCode', { code: user.memberCode }) : user?.phone ? `+${user.phone}` : user ? t('profile.signedInApple') : t('profile.notSignedIn')}</Text>
+        <Text style={styles.memberSince}>{user?.memberCode ? t('profile.memberCode', { code: user.memberCode }) : user?.phone ? `+${user.phone}` : user ? t(user.loginMethod === 'google' ? 'profile.signedInGoogle' : 'profile.signedInApple') : t('profile.notSignedIn')}</Text>
 
         {user?.esbLinked ? (
         <View style={styles.statRow}>

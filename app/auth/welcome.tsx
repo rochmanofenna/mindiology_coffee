@@ -1,6 +1,6 @@
 // app/auth/welcome.tsx — Welcome Screen
-// Two login paths: Sign in with Apple (primary), Guest (text link).
-// Apple Guideline 4.8: Apple Sign In offered as first-class option.
+// Login paths: Sign in with Apple (iOS, primary — Apple Guideline 4.8),
+// Sign in with Google (Android), Guest.
 import Constants from 'expo-constants';
 import { useState, useEffect } from 'react';
 import {
@@ -18,6 +18,7 @@ import { Colors, Font, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLang } from '@/i18n';
+import { GoogleSignInButton } from '@/components/GoogleSignInButton';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const BTN_WIDTH = SCREEN_WIDTH - 56;
@@ -25,10 +26,12 @@ const BTN_WIDTH = SCREEN_WIDTH - 56;
 export default function WelcomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { setGuest, loginWithApple } = useAuth();
+  const { setGuest, loginWithApple, loginWithGoogle } = useAuth();
   const { t, lang, setLang } = useLang();
   const [loadingApple, setLoadingApple] = useState(false);
   const [appleAvailable, setAppleAvailable] = useState(false);
+  const [loadingGoogle, setLoadingGoogle] = useState(false);
+  const googleAvailable = Platform.OS === 'android';
 
   useEffect(() => {
     if (Platform.OS === 'ios') {
@@ -48,6 +51,21 @@ export default function WelcomeScreen() {
       }
     } finally {
       setLoadingApple(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    setLoadingGoogle(true);
+    try {
+      await loginWithGoogle();
+      router.replace('/');
+    } catch (err: any) {
+      if (err?.code !== 'ERR_REQUEST_CANCELED') {
+        Alert.alert(t('welcome.signInFailed'), t('welcome.signInFailedBodyGoogle'));
+      }
+    } finally {
+      setLoadingGoogle(false);
     }
   };
 
@@ -114,7 +132,18 @@ export default function WelcomeScreen() {
           </View>
         )}
 
-        <TouchableOpacity style={styles.guestBtn} onPress={handleGuest} activeOpacity={0.7} disabled={loadingApple}>
+        {/* Sign in with Google — Android's equivalent of the Apple button */}
+        {googleAvailable && (
+          <GoogleSignInButton
+            label={t('welcome.google')}
+            loadingLabel={t('welcome.connecting')}
+            loading={loadingGoogle}
+            onPress={handleGoogleSignIn}
+            style={styles.googleBtn}
+          />
+        )}
+
+        <TouchableOpacity style={styles.guestBtn} onPress={handleGuest} activeOpacity={0.7} disabled={loadingApple || loadingGoogle}>
           <Text style={styles.guestText}>{t('welcome.guest')}</Text>
         </TouchableOpacity>
 
@@ -219,6 +248,10 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#000',
     marginLeft: 8,
+  },
+  googleBtn: {
+    width: BTN_WIDTH,
+    marginBottom: 12,
   },
   guestBtn: {
     width: BTN_WIDTH,

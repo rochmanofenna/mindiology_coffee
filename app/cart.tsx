@@ -28,7 +28,7 @@ import { useBranch } from '@/context/BranchContext';
 import { useCart, unitPrice, missingChoice, type CartItem } from '@/context/CartContext';
 import { useLang, type StringKey } from '@/i18n';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth, isSocialLogin } from '@/context/AuthContext';
 import { saveOrder, calculateTotal, getPromotions, checkItems, validatePromoPayment, checkDeliveryDistance, getCourierCost, createCashierOrder } from '@/services/api';
 // Google Places autocomplete built inline — avoids broken react-native-uuid dep
 import QRCode from 'react-native-qrcode-svg';
@@ -532,7 +532,7 @@ export default function CartScreen() {
     // user.phone is set, checkout proceeds — ESB accepts orders with empty
     // userToken in the body (auth comes from ESB_STATIC_TOKEN in the
     // middleware; see server/index.ts:87).
-    if (user.loginMethod === 'apple' && !user.esbLinked && !user.phone) {
+    if (isSocialLogin(user) && !user.esbLinked && !user.phone) {
       checkoutLockRef.current = false;
       setShowPhoneLinkSheet(true);
       return;
@@ -540,7 +540,7 @@ export default function CartScreen() {
 
     // Phone-linked users need a valid authkey; Apple users without ESB link
     // can proceed with empty authkey (company token covers auth at the order endpoint).
-    if (!user.authkey && user.loginMethod !== 'apple') {
+    if (!user.authkey && !isSocialLogin(user)) {
       checkoutLockRef.current = false;
       Alert.alert(t('cart.sessionExpired'), t('cart.signInAgain'), [
         { text: t('common.signIn'), onPress: () => router.push('/auth/welcome' as any) },
