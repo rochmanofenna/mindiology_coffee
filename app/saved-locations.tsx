@@ -6,7 +6,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Sentry from '@sentry/react-native';
 import { Colors, Font, Spacing, Radius } from '@/constants/theme';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth, isSocialLogin } from '@/context/AuthContext';
 import { getUserAddresses, type UserAddress } from '@/services/api';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLang } from '@/i18n';
@@ -50,7 +50,7 @@ export default function SavedLocationsScreen() {
     load();
   };
 
-  const needsLink = !user || (user.loginMethod === 'apple' && !user.esbLinked);
+  const needsLink = !user || (isSocialLogin(user) && !user.esbLinked);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
@@ -69,7 +69,7 @@ export default function SavedLocationsScreen() {
           </View>
           <Text style={styles.title}>{t('locations.linkPhoneTitle')}</Text>
           <Text style={styles.subtitle}>
-            {user?.loginMethod === 'apple'
+            {isSocialLogin(user)
               ? t('locations.linkPhoneBody')
               : t('locations.signInBody')}
           </Text>

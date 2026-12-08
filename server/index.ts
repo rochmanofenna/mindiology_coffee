@@ -775,16 +775,20 @@ const PRIVACY_HTML = `<!doctype html>
 </head>
 <body>
 <h1>Mindiology Privacy Policy</h1>
-<p class="updated">Last updated: April 23, 2026</p>
+<p class="updated">Last updated: December 8, 2026</p>
 
 <p>This Privacy Policy explains how Mindiology ("we", "our", "the app") handles information
-when you use our iOS application published by Kamarasan.</p>
+when you use our iOS and Android apps, published by PT Mindiology Boga Lestari, Jakarta, Indonesia.</p>
 
 <h2>1. Information we collect</h2>
 <ul>
   <li><strong>Apple ID (Sign in with Apple)</strong> — When you choose to sign in, Apple
       provides us an anonymous user identifier and, at your discretion, your name and a
       relay or real email address. We do not receive your Apple password.</li>
+  <li><strong>Google account (Sign in with Google, Android)</strong> — When you choose to
+      sign in with Google, Google shares your Google account ID, name and email address
+      with the app. They are stored only on your device. We do not receive your Google
+      password.</li>
   <li><strong>Phone number</strong> — You may optionally enter a phone number at checkout
       so the restaurant can confirm your order. This is stored only on your device and
       sent to our point-of-sale provider (ESB) with your order. We do not use it for
@@ -807,7 +811,7 @@ when you use our iOS application published by Kamarasan.</p>
 </ul>
 
 <h2>3. How we use your information</h2>
-<p>Only to: (a) authenticate you via Sign in with Apple, (b) place and fulfil your
+<p>Only to: (a) authenticate you via Sign in with Apple or Sign in with Google, (b) place and fulfil your
 order through our point-of-sale provider (ESB), (c) send you order status
 notifications if enabled, and (d) improve the reliability of the app.</p>
 
@@ -819,8 +823,10 @@ or tap <em>Hapus Akun</em> (Delete Account) in the Profile screen.</p>
 
 <h2>5. Account deletion</h2>
 <p>You can delete your account at any time from inside the app: Profile →
-<em>Hapus Akun</em>. This removes all locally cached data and revokes your
-session. For deletion of order history from our backend, email us at
+<em>Delete Account</em> (<em>Hapus Akun</em>). This removes all locally cached data,
+signs you out and revokes the app's Sign in with Apple or Google access. To request
+deletion without the app, or deletion of order history from our backend, see
+<a href="/delete-account">/delete-account</a> or email us at
 <a href="mailto:hello@kamarasan.app">hello@kamarasan.app</a>.</p>
 
 <h2>6. Children</h2>
@@ -882,15 +888,17 @@ your order number or queue number (Nomor Antrian).</p>
 
 <h2>Account</h2>
 <ul>
-  <li>Sign in with Apple, or browse as a guest.</li>
-  <li>To delete your account, open the Profile tab and tap "Hapus Akun".
-      To also request deletion of server-side data, email us.</li>
+  <li>Sign in with Apple (iPhone), Sign in with Google (Android), or browse as a guest.</li>
+  <li>To delete your account, open the Profile tab and tap "Delete Account" ("Hapus Akun").
+      To request deletion without the app, or of server-side data, see
+      <a href="/delete-account">Delete your account</a>.</li>
 </ul>
 
 <h2>Our branches</h2>
 <ul>
   <li>Mindiology Coffee Emerald (Bintaro)</li>
   <li>Mindiology Coffee Danareksa</li>
+  <li>Mindiology Coffee Fortune Padel</li>
   <li>Sandwicherie Lakeside</li>
   <li>Kamarasan Citra Garden</li>
 </ul>
@@ -902,6 +910,83 @@ your order number or queue number (Nomor Antrian).</p>
 app.get('/support', (_req, res) => {
   res.set('Cache-Control', 'public, max-age=3600');
   res.type('html').send(SUPPORT_HTML);
+});
+
+// Account deletion web page — Google Play requires a web link (in the Data safety
+// form) where users can request account and data deletion without the app.
+const DELETE_ACCOUNT_HTML = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mindiology — Delete your account</title>
+<style>
+  :root { color-scheme: light; }
+  body { font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         max-width: 720px; margin: 40px auto; padding: 0 24px; color: #222; background: #FDF6EC; }
+  h1 { font-size: 28px; margin-bottom: 4px; color: #1B5E3B; }
+  h2 { font-size: 18px; margin-top: 32px; color: #1B5E3B; }
+  a { color: #1B5E3B; }
+  ul, ol { padding-left: 20px; }
+  li { margin: 6px 0; }
+  .id { margin-top: 48px; padding-top: 24px; border-top: 1px solid #e3d9c8; }
+</style>
+</head>
+<body>
+<h1>Delete your Mindiology account</h1>
+<p>Mindiology is the ordering app for Mindiology Coffee, Sandwicherie Lakeside and Kamarasan,
+published by PT Mindiology Boga Lestari, Jakarta, Indonesia.</p>
+
+<h2>In the app</h2>
+<ol>
+  <li>Open the <strong>Profile</strong> tab.</li>
+  <li>Tap <strong>Delete Account</strong> and confirm.</li>
+</ol>
+<p>This deletes everything the app stores on your phone (your profile, phone number, cart and
+order list), signs you out, and revokes the app's access to your Sign in with Apple or Google account.</p>
+
+<h2>Without the app</h2>
+<p>Email <a href="mailto:hello@kamarasan.app?subject=Delete%20my%20Mindiology%20account">hello@kamarasan.app</a>
+with the subject <em>"Delete my Mindiology account"</em> and include the phone number you used for orders.
+We will confirm by email and complete the deletion within 30 days.</p>
+
+<h2>What is deleted, and what we keep</h2>
+<ul>
+  <li><strong>Deleted:</strong> your name, email and phone number linked to the app, and your order history
+      linked to that phone number.</li>
+  <li><strong>Kept:</strong> sales records that Indonesian tax law requires us to retain (for example the
+      transactions recorded at our cashiers), for the legally required period only.</li>
+</ul>
+
+<div class="id">
+<h1>Hapus akun Mindiology</h1>
+<h2>Di aplikasi</h2>
+<ol>
+  <li>Buka tab <strong>Profil</strong>.</li>
+  <li>Ketuk <strong>Hapus Akun</strong> dan konfirmasi.</li>
+</ol>
+<p>Semua data aplikasi di ponselmu (profil, nomor telepon, keranjang, dan daftar pesanan) akan dihapus,
+kamu akan keluar, dan akses aplikasi ke akun Apple atau Google-mu dicabut.</p>
+<h2>Tanpa aplikasi</h2>
+<p>Kirim email ke <a href="mailto:hello@kamarasan.app?subject=Hapus%20akun%20Mindiology">hello@kamarasan.app</a>
+dengan subjek <em>"Hapus akun Mindiology"</em> dan sertakan nomor telepon yang kamu pakai untuk memesan.
+Kami akan mengonfirmasi lewat email dan menyelesaikan penghapusan dalam 30 hari.</p>
+<h2>Yang dihapus dan yang disimpan</h2>
+<ul>
+  <li><strong>Dihapus:</strong> nama, email, dan nomor telepon yang terhubung dengan aplikasi, serta riwayat
+      pesanan yang terkait dengan nomor tersebut.</li>
+  <li><strong>Disimpan:</strong> catatan penjualan yang wajib kami simpan menurut hukum pajak Indonesia,
+      hanya selama jangka waktu yang diwajibkan.</li>
+</ul>
+</div>
+
+<p><a href="/privacy">Privacy Policy</a> · <a href="/support">Support</a></p>
+</body>
+</html>`;
+
+app.get('/delete-account', (_req, res) => {
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.type('html').send(DELETE_ACCOUNT_HTML);
 });
 
 // Convenience redirect if someone hits the root of the middleware domain.

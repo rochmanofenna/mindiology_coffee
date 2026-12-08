@@ -39,6 +39,13 @@
         "EXPO_PUBLIC_SENTRY_DSN": "https://01017b23523fdcbb6da00dcf65f51e4b@o4511183339388928.ingest.de.sentry.io/4511183371173968",
         "NPM_CONFIG_LEGACY_PEER_DEPS": "true"
       }
+    },
+    "apk": {
+      "extends": "production",
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      }
     }
   },
   "submit": {

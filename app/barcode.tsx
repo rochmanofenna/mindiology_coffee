@@ -7,7 +7,7 @@ import QRCode from 'react-native-qrcode-svg';
 import * as Brightness from 'expo-brightness';
 import { Colors, Font, Spacing } from '@/constants/theme';
 import { useLang } from '@/i18n';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth, isSocialLogin } from '@/context/AuthContext';
 
 export default function BarcodeScreen() {
   const router = useRouter();
@@ -45,8 +45,8 @@ export default function BarcodeScreen() {
   });
 
   // Guest or unlinked Apple user — prompt to login or link phone
-  if (!user || (user.loginMethod === 'apple' && !user.esbLinked)) {
-    const message = user?.loginMethod === 'apple'
+  if (!user || (isSocialLogin(user) && !user.esbLinked)) {
+    const message = isSocialLogin(user)
       ? t('barcode.linkPhone')
       : t('barcode.signIn');
     return (
