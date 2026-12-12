@@ -648,7 +648,7 @@ function HistoryStatusBadge({ status }: { status: OrderStatus }) {
 export default function OrderScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, serverLinked } = useAuth();
   const { t } = useLang();
   const {
     activeOrders,
@@ -691,20 +691,20 @@ export default function OrderScreen() {
   });
 
   useEffect(() => {
-    if (user?.authkey) {
+    if (user && (serverLinked || user.authkey)) {
       fetchHistory(user.authkey);
     }
-  }, [user?.authkey, fetchHistory]);
+  }, [user?.authkey, serverLinked, fetchHistory]);
 
   const onRefresh = useCallback(async () => {
-    if (!user?.authkey) return;
+    if (!user || (!serverLinked && !user.authkey)) return;
     setRefreshing(true);
     try {
       await fetchHistory(user.authkey);
     } finally {
       setRefreshing(false);
     }
-  }, [user?.authkey, fetchHistory]);
+  }, [user, serverLinked, fetchHistory]);
 
   /* ── Auth gate (dark) ─────────────────────────────────────────────── */
   if (!user) {
@@ -802,7 +802,7 @@ export default function OrderScreen() {
               <TouchableOpacity
                 style={styles.errorRetryBtn}
                 activeOpacity={0.85}
-                onPress={() => user?.authkey && fetchHistory(user.authkey)}
+                onPress={() => fetchHistory(user?.authkey)}
               >
                 <Text style={styles.errorRetryText}>{t('common.retry')}</Text>
               </TouchableOpacity>

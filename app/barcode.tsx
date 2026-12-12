@@ -38,11 +38,8 @@ export default function BarcodeScreen() {
     };
   }, [user]);
 
-  const qrValue = JSON.stringify({
-    type: 'member',
-    id: memberId,
-    app: 'kamarasan',
-  });
+  // Plain member code, so the cashier can scan or type it into the POS.
+  const qrValue = memberId || ' ';
 
   // Guest or unlinked Apple user — prompt to login or link phone
   if (!user || (isSocialLogin(user) && !user.esbLinked)) {
@@ -64,9 +61,9 @@ export default function BarcodeScreen() {
           <Text style={styles.guestTitle}>{message}</Text>
           <TouchableOpacity
             style={styles.guestLoginBtn}
-            onPress={() => router.replace(user ? '/(tabs)/explore' as any : '/auth/welcome' as any)}
+            onPress={() => router.replace(user ? '/link-membership' as any : '/auth/welcome' as any)}
           >
-            <Text style={styles.guestLoginText}>{user ? t('barcode.browseMenu') : t('common.signIn')}</Text>
+            <Text style={styles.guestLoginText}>{user ? t('profile.linkMembership') : t('common.signIn')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -86,12 +83,14 @@ export default function BarcodeScreen() {
       {/* User Info */}
       <View style={styles.userInfo}>
         <Text style={styles.userName}>{user.name}</Text>
-        <View style={styles.tierRow}>
-          <View style={styles.tierPill}>
-            <Text style={styles.tierText}>{tier}</Text>
+        {points > 0 && (
+          <View style={styles.tierRow}>
+            <View style={styles.tierPill}>
+              <Text style={styles.tierText}>{tier}</Text>
+            </View>
+            <Text style={styles.pointsText}>{t('barcode.points', { n: points })}</Text>
           </View>
-          <Text style={styles.pointsText}>{t('barcode.points', { n: points })}</Text>
-        </View>
+        )}
       </View>
 
       {/* QR Code */}

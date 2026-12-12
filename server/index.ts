@@ -12,6 +12,8 @@ import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import crypto from 'node:crypto';
+import { migrate, accountsEnabled } from './db';
+import { accountsRouter, optionalUser, requireUser, savePushToken, recordOrder, updateOrderFromEsb, pushTokensForOrder, type AuthedRequest } from './accounts';
 
 const app = express();
 
@@ -45,6 +47,8 @@ app.use('/api/order', (req, res, next) =>
     ? orderCreateLimiter(req, res, next)
     : orderReadLimiter(req, res, next));
 app.use('/api/membership/', limiter(60));
+app.use('/auth/', limiter(20));   // sign-in: token checks
+app.use('/me', limiter(120));
 
 // ─── Security: Input validation helpers ───
 const PATTERNS = {
@@ -224,13 +228,15 @@ app.post('/api/order/calculate', async (req, res) => {
 });
 
 // POST /api/order
-app.post('/api/order', async (req, res) => {
+app.post('/api/order', optionalUser, async (req: AuthedRequest, res) => {
   try {
-    const { branch, ...orderData } = req.body;
+    // clientSummary (item names/prices for order history) is ours, not ESB's.
+    const { branch, clientSummary, ...orderData } = req.body;
     validate(branch, PATTERNS.branch, 'branch');
     console.log(`[order] Submitting to ESB for branch ${branch}`);
     const data = await esb('/qsv1/order', { method: 'POST', branch, body: orderData });
     console.log(`[order] ESB response: orderID=${data?.orderID || data?.data?.orderID || 'unknown'}`);
+    await recordOrder(req.userId, branch, data, orderData, clientSummary);
     res.json(data);
   } catch (err: any) {
     console.error(`[order] ESB error:`, err.message || err);
@@ -245,13 +251,14 @@ app.post('/api/order', async (req, res) => {
 // displays on-screen; the cashier scans it from the POS to finalize the order.
 // No paymentMethodID, no amount, no calculate-total — ESB doesn't charge the
 // customer here, it just registers the order and returns the handoff QR.
-app.post('/api/order/qr-data', async (req, res) => {
+app.post('/api/order/qr-data', optionalUser, async (req: AuthedRequest, res) => {
   try {
-    const { branch, ...orderData } = req.body;
+    const { branch, clientSummary, ...orderData } = req.body;
     validate(branch, PATTERNS.branch, 'branch');
     console.log(`[order-qr] Submitting cashier QR order to ESB for branch ${branch}`);
     const data = await esb('/qsv1/order/qrData', { method: 'POST', branch, body: orderData });
     console.log(`[order-qr] ESB response: orderID=${data?.orderID || data?.data?.orderID || 'unknown'}`);
+    await recordOrder(req.userId, branch, data, { ...orderData, paymentMethodID: 'cashier' }, clientSummary);
     res.json(data);
   } catch (err: any) {
     console.error(`[order-qr] ESB error:`, err.message || err);
@@ -266,6 +273,7 @@ app.get('/api/order/:orderId', async (req, res) => {
     const orderId = validate(req.params.orderId, PATTERNS.orderId, 'orderId');
     const branch = validate(req.query.branch, PATTERNS.branch, 'branch');
     const data = await esb(`/qsv1/order/${orderId}`, { branch });
+    updateOrderFromEsb(orderId, 'order', data);
     res.json(data);
   } catch (err: any) {
     console.error(`[order-track] Error:`, err.message || err);
@@ -280,6 +288,7 @@ app.get('/api/payment/validate/:orderId', async (req, res) => {
     const orderId = validate(req.params.orderId, PATTERNS.orderId, 'orderId');
     const branch = validate(req.query.branch, PATTERNS.branch, 'branch');
     const data = await esb(`/qsv1/payment/validate/${orderId}`, { branch });
+    updateOrderFromEsb(orderId, 'payment', data);
     res.json(data);
   } catch (err: any) {
     console.error(`[payment-validate] Error:`, err.message || err);
@@ -410,11 +419,11 @@ function verifyWebhook(req: express.Request): boolean {
 // ESB sends order updates here every 60s for 30 min
 app.post('/webhooks/esb/order', async (req, res) => {
   if (!verifyWebhook(req)) { res.status(401).json({ error: true, message: 'Unauthorized' }); return; }
-  const { orderID, status, phoneNumber } = req.body;
+  const { orderID, status } = req.body;
   console.log(`Order ${orderID}: ${status}`);
 
   // Send push notification if we have the customer's token
-  if (phoneNumber && status) {
+  if (orderID && status) {
     const statusLabels: Record<string, string> = {
       processing: 'Pesanan sedang diproses',
       ready: 'Pesanan siap diambil!',
@@ -422,7 +431,7 @@ app.post('/webhooks/esb/order', async (req, res) => {
       cancelled: 'Pesanan dibatalkan',
     };
     const label = statusLabels[status];
-    if (label) sendPushToPhone(phoneNumber, 'Kamarasan', `${label} (${orderID})`);
+    if (label) sendPushForOrder(orderID, 'Kamarasan', `${label} (${orderID})`);
   }
 
   res.json({ pushOrderStatus: "true" });
@@ -431,9 +440,9 @@ app.post('/webhooks/esb/order', async (req, res) => {
 // ESB sends when order is ready for pickup
 app.post('/webhooks/esb/pickup', async (req, res) => {
   if (!verifyWebhook(req)) { res.status(401).json({ error: true, message: 'Unauthorized' }); return; }
-  const { orderID, phoneNumber } = req.body;
+  const { orderID } = req.body;
   console.log(`Order ${orderID} ready for pickup!`);
-  if (phoneNumber) sendPushToPhone(phoneNumber, 'Kamarasan', `Pesanan ${orderID} siap diambil!`);
+  if (orderID) sendPushForOrder(orderID, 'Kamarasan', `Pesanan ${orderID} siap diambil!`);
   res.json({ received: true });
 });
 
@@ -716,30 +725,23 @@ app.get('/api/user/addresses', async (req, res) => {
 // 11. PUSH NOTIFICATIONS
 // ═══════════════════════════════════════
 
-// In-memory token store (replace with DB in production)
-const pushTokens = new Map<string, string>(); // phone → expoPushToken
+// Push tokens live in Postgres (push_tokens), linked to the signed-in user via
+// POST /me/push-token. This older route now needs a session too, and no longer
+// takes or logs a phone number.
+app.post('/api/push/register', requireUser, savePushToken);
 
-// POST /api/push/register — register device push token
-app.post('/api/push/register', (req, res) => {
-  const { phone, token } = req.body;
-  if (!phone || !token) { res.status(400).json({ error: true, message: 'Missing phone or token' }); return; }
-  pushTokens.set(phone, token);
-  console.log(`[push] Registered token for ${phone}`);
-  res.json({ success: true });
-});
-
-/** Send Expo push notification to a specific phone */
-async function sendPushToPhone(phone: string, title: string, body: string) {
-  const token = pushTokens.get(phone);
-  if (!token) return;
+/** Send an Expo push notification to the customer who placed this order. */
+async function sendPushForOrder(orderId: string, title: string, body: string) {
   try {
+    const tokens = await pushTokensForOrder(orderId);
+    if (!tokens.length) return;
     await fetch('https://exp.host/--/api/v2/push/send', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to: token, title, body, sound: 'default', channelId: 'orders' }),
+      body: JSON.stringify(tokens.map(to => ({ to, title, body, sound: 'default', channelId: 'orders' }))),
     });
   } catch (err) {
-    console.error(`[push] Failed to send to ${phone}:`, err);
+    console.error(`[push] Failed for order ${orderId}:`, err);
   }
 }
 
@@ -748,7 +750,7 @@ async function sendPushToPhone(phone: string, title: string, body: string) {
 // ═══════════════════════════════════════
 
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok' });
+  res.json({ status: 'ok', accounts: accountsEnabled() });
 });
 
 // ═══════════════════════════════════════
@@ -775,7 +777,7 @@ const PRIVACY_HTML = `<!doctype html>
 </head>
 <body>
 <h1>Mindiology Privacy Policy</h1>
-<p class="updated">Last updated: December 8, 2026</p>
+<p class="updated">Last updated: December 12, 2026</p>
 
 <p>This Privacy Policy explains how Mindiology ("we", "our", "the app") handles information
 when you use our iOS and Android apps, published by PT Mindiology Boga Lestari, Jakarta, Indonesia.</p>
@@ -785,18 +787,24 @@ when you use our iOS and Android apps, published by PT Mindiology Boga Lestari, 
   <li><strong>Apple ID (Sign in with Apple)</strong> — When you choose to sign in, Apple
       provides us an anonymous user identifier and, at your discretion, your name and a
       relay or real email address. We do not receive your Apple password.</li>
-  <li><strong>Google account (Sign in with Google, Android)</strong> — When you choose to
+  <li><strong>Google account (Sign in with Google)</strong> — When you choose to
       sign in with Google, Google shares your Google account ID, name and email address
-      with the app. They are stored only on your device. We do not receive your Google
-      password.</li>
+      with the app. We do not receive your Google password.</li>
+  <li><strong>Your Mindiology account</strong> — When you sign in, we keep an account on
+      our server with your Apple or Google account ID, and your name and email address if
+      the provider shares a verified one. This lets you see your order history on any
+      device you sign in on.</li>
   <li><strong>Phone number</strong> — You may optionally enter a phone number at checkout
-      so the restaurant can confirm your order. This is stored only on your device and
-      sent to our point-of-sale provider (ESB) with your order. We do not use it for
-      marketing or share it with third parties.</li>
-  <li><strong>Order data</strong> — Items, quantities, totals, branch, and timestamps
-      needed to fulfil your order.</li>
-  <li><strong>Device push notification token</strong> — Used only to send order status
-      updates, if you grant notification permission.</li>
+      so the restaurant can confirm your order; it is sent to our point-of-sale provider
+      (ESB) with your order. If you choose to link your Mindiology membership, you confirm
+      your number by sending a WhatsApp message to ESB, and we save the verified number and
+      your member code on your account so your app orders count for your membership. We do
+      not use your number for marketing or share it with other third parties.</li>
+  <li><strong>Order data</strong> — Items, quantities, totals, branch, payment status and
+      timestamps needed to fulfil your order. Orders placed while signed in are saved on
+      your account so you can see your order history.</li>
+  <li><strong>Device push notification token</strong> — Saved on your account and used only
+      to send order status updates, if you grant notification permission.</li>
   <li><strong>Diagnostic data</strong> — Anonymised crash and performance data via
       Sentry to keep the app reliable. No personally identifiable information is sent
       by default.</li>
@@ -806,25 +814,29 @@ when you use our iOS and Android apps, published by PT Mindiology Boga Lestari, 
 <ul>
   <li>We do not collect your location.</li>
   <li>We do not access your contacts, camera, microphone, photos, or calendar.</li>
-  <li>We do not require any third-party messaging application.</li>
+  <li>We do not require any third-party messaging application. WhatsApp is only used if
+      you choose to link a membership.</li>
   <li>We do not sell or rent any data to third parties.</li>
 </ul>
 
 <h2>3. How we use your information</h2>
 <p>Only to: (a) authenticate you via Sign in with Apple or Sign in with Google, (b) place and fulfil your
-order through our point-of-sale provider (ESB), (c) send you order status
-notifications if enabled, and (d) improve the reliability of the app.</p>
+order through our point-of-sale provider (ESB), (c) show your order history and, if you link
+it, your membership, (d) send you order status notifications if enabled, and (e) improve the
+reliability of the app.</p>
 
 <h2>4. Data retention</h2>
-<p>Order records are retained by our point-of-sale provider (ESB) for as long as
-required by Indonesian tax and consumer protection law. On-device data (cart,
+<p>Your Mindiology account and the order history saved on it are kept until you delete
+your account. Order records are also retained by our point-of-sale provider (ESB) for as
+long as required by Indonesian tax and consumer protection law. On-device data (cart,
 cached user profile, phone number) is removed when you delete the app, log out,
 or tap <em>Hapus Akun</em> (Delete Account) in the Profile screen.</p>
 
 <h2>5. Account deletion</h2>
 <p>You can delete your account at any time from inside the app: Profile →
-<em>Delete Account</em> (<em>Hapus Akun</em>). This removes all locally cached data,
-signs you out and revokes the app's Sign in with Apple or Google access. To request
+<em>Delete Account</em> (<em>Hapus Akun</em>). This deletes your Mindiology account, the
+order history and push token saved on it, and all locally cached data, signs you out and
+revokes the app's Sign in with Apple or Google access. To request
 deletion without the app, or deletion of order history from our backend, see
 <a href="/delete-account">/delete-account</a> or email us at
 <a href="mailto:hello@kamarasan.app">hello@kamarasan.app</a>.</p>
@@ -942,8 +954,9 @@ published by PT Mindiology Boga Lestari, Jakarta, Indonesia.</p>
   <li>Open the <strong>Profile</strong> tab.</li>
   <li>Tap <strong>Delete Account</strong> and confirm.</li>
 </ol>
-<p>This deletes everything the app stores on your phone (your profile, phone number, cart and
-order list), signs you out, and revokes the app's access to your Sign in with Apple or Google account.</p>
+<p>This deletes your Mindiology account and the order history saved on it, everything the app
+stores on your phone (your profile, phone number, cart and order list), signs you out, and revokes
+the app's access to your Sign in with Apple or Google account.</p>
 
 <h2>Without the app</h2>
 <p>Email <a href="mailto:hello@kamarasan.app?subject=Delete%20my%20Mindiology%20account">hello@kamarasan.app</a>
@@ -965,8 +978,9 @@ We will confirm by email and complete the deletion within 30 days.</p>
   <li>Buka tab <strong>Profil</strong>.</li>
   <li>Ketuk <strong>Hapus Akun</strong> dan konfirmasi.</li>
 </ol>
-<p>Semua data aplikasi di ponselmu (profil, nomor telepon, keranjang, dan daftar pesanan) akan dihapus,
-kamu akan keluar, dan akses aplikasi ke akun Apple atau Google-mu dicabut.</p>
+<p>Akun Mindiology-mu beserta riwayat pesanan yang tersimpan di dalamnya akan dihapus, begitu juga
+semua data aplikasi di ponselmu (profil, nomor telepon, keranjang, dan daftar pesanan). Kamu akan keluar,
+dan akses aplikasi ke akun Apple atau Google-mu dicabut.</p>
 <h2>Tanpa aplikasi</h2>
 <p>Kirim email ke <a href="mailto:hello@kamarasan.app?subject=Hapus%20akun%20Mindiology">hello@kamarasan.app</a>
 dengan subjek <em>"Hapus akun Mindiology"</em> dan sertakan nomor telepon yang kamu pakai untuk memesan.
@@ -988,6 +1002,9 @@ app.get('/delete-account', (_req, res) => {
   res.set('Cache-Control', 'public, max-age=3600');
   res.type('html').send(DELETE_ACCOUNT_HTML);
 });
+
+// Accounts: /auth/apple, /auth/google, /me, /me/orders, /me/push-token
+app.use(accountsRouter);
 
 // Convenience redirect if someone hits the root of the middleware domain.
 app.get('/', (_req, res) => res.redirect(302, '/privacy'));
@@ -1011,4 +1028,12 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
 });
 
 const PORT = process.env.PORT || 3001;
-app.listen(PORT, () => console.log(`Kamarasan API on :${PORT} (${process.env.ESB_ENV})`));
+migrate()
+  .catch(err => {
+    // Don't take ordering down if the database is unreachable: accounts just fail.
+    console.error('[db] migration failed:', err?.message || err);
+    Sentry.captureException(err, { tags: { context: 'db_migrate' } });
+  })
+  .finally(() => {
+    app.listen(PORT, () => console.log(`Kamarasan API on :${PORT} (${process.env.ESB_ENV}) accounts=${accountsEnabled()}`));
+  });

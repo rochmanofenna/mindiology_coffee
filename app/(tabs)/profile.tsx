@@ -19,6 +19,7 @@ type SettingItem = { label: StringKey; icon: keyof typeof Ionicons.glyphMap; rou
 
 const SETTINGS: SettingItem[] = [
   { label: 'profile.memberBarcode', icon: 'barcode-outline', route: '/barcode', key: 'barcode' },
+  { label: 'profile.linkMembership', icon: 'card-outline', route: '/link-membership', key: 'link' },
   { label: 'common.orderHistory', icon: 'receipt-outline', route: '/(tabs)/order' },
   { label: 'home.reservation', icon: 'calendar-outline', route: '/reservation', key: 'reservation' },
   { label: 'common.paymentMethods', icon: 'card-outline', route: '/payment-methods' },
@@ -45,7 +46,7 @@ const TIER_TEXT_COLORS: Record<TierKey, string> = {
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { user, logout, deleteAccount } = useAuth();
+  const { user, logout, deleteAccount, serverLinked } = useAuth();
   const { t, lang, setLang } = useLang();
   const { orderHistory, fetchHistory, activeOrders } = useOrder();
   const points = user?.points || 0;
@@ -54,8 +55,8 @@ export default function ProfileScreen() {
 
   // Fetch order history on mount if user is logged in
   useEffect(() => {
-    if (user?.authkey) fetchHistory(user.authkey);
-  }, [user?.authkey]);
+    if (user && (serverLinked || user.authkey)) fetchHistory(user.authkey);
+  }, [user?.authkey, serverLinked]);
 
   const openMaps = (lat: number, lng: number, name: string) => {
     Linking.openURL(`https://maps.google.com/?q=${lat},${lng}`);
@@ -135,7 +136,8 @@ export default function ProfileScreen() {
         <Text style={styles.name}>{user?.name || t('profile.guest')}</Text>
         <Text style={styles.memberSince}>{user?.memberCode ? t('profile.memberCode', { code: user.memberCode }) : user?.phone ? `+${user.phone}` : user ? t(user.loginMethod === 'google' ? 'profile.signedInGoogle' : 'profile.signedInApple') : t('profile.notSignedIn')}</Text>
 
-        {user?.esbLinked ? (
+        {/* Points/tier only when ESB actually gave us a balance (needs ESB Loop access). */}
+        {user?.esbLinked && points > 0 ? (
         <View style={styles.statRow}>
           <View style={styles.stat}>
             <Text style={styles.statNum}>{points}</Text>
@@ -180,6 +182,7 @@ export default function ProfileScreen() {
         </View>
         {SETTINGS.filter(item =>
           (item.key !== 'barcode' || !!user?.esbLinked) &&            // membership needs an ESB-linked account
+          (item.key !== 'link' || (!!user && serverLinked && !user.esbLinked)) && // optional membership linking
           (item.key !== 'locations' || !!CONFIG.GOOGLE_PLACES_API_KEY) && // saved addresses only matter for delivery
           (item.key !== 'reservation' || CONFIG.RESERVATIONS_ENABLED),
         ).map((item, i) => (

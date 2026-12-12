@@ -596,6 +596,8 @@ export default function CartScreen() {
         }));
 
         const phone62 = phoneFormatted.startsWith('62') ? phoneFormatted : `62${phoneFormatted}`;
+        const summaryItems = () =>
+          cart.map(i => ({ name: i.name, qty: i.qty, price: Math.round(unitPrice(i) * 1000) }));
 
         // ── Bayar di Kasir branch ─────────────────────────────────────────
         // Uses a SEPARATE ESB endpoint (/qsv1/order/qrData) wrapped by
@@ -620,6 +622,7 @@ export default function CartScreen() {
             scheduledAt: null,
             deliveryCourierID: orderMode === 'delivery' ? deliveryCourierID : 0,
             userToken: user?.authkey || '',
+            clientSummary: { items: summaryItems(), total: Math.round(total * 1000) },
           };
 
           const cashierResult = await createCashierOrder(currentBranchCode, cashierPayload);
@@ -737,6 +740,8 @@ export default function CartScreen() {
           deliveryCourierID: orderMode === 'delivery' ? deliveryCourierID : 0,
           scheduledAt: null,
           platformFees: [],
+          // For our server's order history (names/prices in rupiah). Not sent to ESB.
+          clientSummary: { items: summaryItems(), total: esbAmount },
         };
 
         const result = await saveOrder(currentBranchCode, orderPayload, user?.authkey);

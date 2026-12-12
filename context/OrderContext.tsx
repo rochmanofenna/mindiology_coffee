@@ -3,7 +3,8 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { AppState, type AppStateStatus } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import * as Sentry from '@sentry/react-native';
-import { getOrder, getUserOrders, validatePayment } from '@/services/api';
+import { getOrder, getUserOrders, getMyOrders, validatePayment } from '@/services/api';
+import { getSession } from '@/services/session';
 import { cacheGet, cacheSet, cacheClear } from '@/utils/cache';
 import { useAuth } from '@/context/AuthContext';
 import { tr } from '@/i18n';
@@ -83,8 +84,9 @@ interface OrderState {
   historyError: string | null;
   addActiveOrder: (order: Order) => void;
   removeActiveOrder: (orderId: string) => void;
-  fetchHistory: (userToken: string) => Promise<void>;
-  loadMoreHistory: (userToken: string) => Promise<void>;
+  /** Loads history from our server when signed in there, else ESB's (needs the ESB user token). */
+  fetchHistory: (userToken?: string) => Promise<void>;
+  loadMoreHistory: (userToken?: string) => Promise<void>;
   hasMoreHistory: boolean;
 }
 
@@ -221,6 +223,8 @@ export function OrderProvider({ children }: { children: ReactNode }) {
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [hasMoreHistory, setHasMoreHistory] = useState(true);
   const [historyPage, setHistoryPage] = useState(1);
+  // Cursor for our server's history (GET /me/orders), when the user has a server account.
+  const [historyBefore, setHistoryBefore] = useState<string | null>(null);
   const { user, isLoading: authLoading } = useAuth();
   const restoredRef = useRef(false);
   // True once the cached orders have been read back; until then don't overwrite the cache.
@@ -577,8 +581,29 @@ export function OrderProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const fetchHistory = useCallback(async (userToken: string) => {
-    if (!userToken) return; // not signed in to ESB: there's no server history to load
+  const fetchHistory = useCallback(async (userToken?: string) => {
+    // Prefer our server's history (works on any device); fall back to ESB's
+    // per-member history for ESB-linked accounts.
+    if (getSession()) {
+      setLoadingHistory(true);
+      setHistoryError(null);
+      try {
+        const result = await getMyOrders();
+        setOrderHistory(parseHistoryResponse(result));
+        setHistoryBefore(result?.nextBefore ?? null);
+        setHasMoreHistory(!!result?.nextBefore);
+      } catch (err: any) {
+        if (err?.status !== 401 && err?.code !== 'ACCOUNTS_DISABLED') {
+          Sentry.captureException(err, { tags: { context: 'fetch_history' } });
+          setHistoryError(err?.message || tr('orders.historyFailed'));
+        }
+        setHasMoreHistory(false);
+      } finally {
+        setLoadingHistory(false);
+      }
+      return;
+    }
+    if (!userToken) return; // no server account and not ESB-linked: nothing to load
     setLoadingHistory(true);
     setHistoryError(null);
     try {
@@ -597,7 +622,24 @@ export function OrderProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const loadMoreHistory = useCallback(async (userToken: string) => {
+  const loadMoreHistory = useCallback(async (userToken?: string) => {
+    if (getSession()) {
+      if (!historyBefore) { setHasMoreHistory(false); return; }
+      setLoadingHistory(true);
+      try {
+        const result = await getMyOrders(historyBefore);
+        const more = parseHistoryResponse(result);
+        setOrderHistory(prev => [...prev, ...more.filter(o => !prev.some(p => p.orderId === o.orderId))]);
+        setHistoryBefore(result?.nextBefore ?? null);
+        setHasMoreHistory(!!result?.nextBefore);
+      } catch (err) {
+        Sentry.captureException(err, { tags: { context: 'load_more_history' } });
+        setHasMoreHistory(false);
+      } finally {
+        setLoadingHistory(false);
+      }
+      return;
+    }
     if (!userToken) { setHasMoreHistory(false); return; }
     const nextPage = historyPage + 1;
     setLoadingHistory(true);
@@ -613,13 +655,14 @@ export function OrderProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoadingHistory(false);
     }
-  }, [historyPage]);
+  }, [historyPage, historyBefore]);
 
   return (
     <OrderContext.Provider
       value={{
         activeOrders,
-        orderHistory,
+        // Server history also contains orders that are still active; show those only once.
+        orderHistory: orderHistory.filter(o => !activeOrders.some(a => a.orderId === o.orderId)),
         loadingHistory,
         historyError,
         addActiveOrder,

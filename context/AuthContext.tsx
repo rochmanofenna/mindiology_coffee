@@ -8,7 +8,8 @@ import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Sentry from '@sentry/react-native';
 import { Platform } from 'react-native';
 import { GOOGLE_IOS_CLIENT_ID, GOOGLE_WEB_CLIENT_ID } from '@/constants/config';
-import { checkMembership, lookupMember, revokeAppleToken } from '@/services/api';
+import { checkMembership, lookupMember, revokeAppleToken, authWithApple, authWithGoogle, deleteMe, type ServerAuthResponse } from '@/services/api';
+import { loadSession, getSession, setSession, clearSession } from '@/services/session';
 import {
   cacheGet,
   cacheSet,
@@ -48,12 +49,16 @@ export interface User {
 interface AuthState {
   user: User | null;
   isLoading: boolean;
+  /** True when our server has an account session for this user (order history across devices). */
+  serverLinked: boolean;
   isGuest: boolean;
   login: (phone: string, authkey: string, branch: string, verifiedName?: string) => Promise<void>;
   loginWithApple: () => Promise<void>;
   /** Android only. Rejects with code 'ERR_REQUEST_CANCELED' if the user backs out. */
   loginWithGoogle: () => Promise<void>;
   linkESBAccount: (phone: string, authkey: string, branch: string) => Promise<void>;
+  /** Save a membership verified by our server (phone + ESB member code) on the signed-in user. */
+  applyMembership: (m: { phone: string; memberCode: string | null; name?: string | null; authkey?: string }) => Promise<void>;
   /**
    * Set a phone number on the current user locally, without contacting ESB.
    * Used for Apple Sign In users to provide a contact number at checkout.
@@ -133,6 +138,31 @@ async function persistUser(user: User) {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [serverLinked, setServerLinked] = useState(false);
+
+  /**
+   * Exchange the Apple/Google identity token for our server's session. Never blocks
+   * or fails sign-in: if the server is down or accounts aren't enabled yet, the user
+   * stays signed in on the device and we try again at the next sign-in.
+   */
+  const [serverMembership, setServerMembership] = useState<{ phone: string; memberCode: string } | null>(null);
+  const linkServerAccount = useCallback(async (exchange: () => Promise<ServerAuthResponse>) => {
+    try {
+      const r = await exchange();
+      if (r?.sessionToken) {
+        await setSession(r.sessionToken);
+        setServerLinked(true);
+        // Membership linked on another device: bring it to this one.
+        if (r.user?.esbMemberCode) {
+          setServerMembership({ phone: r.user.phone || '', memberCode: r.user.esbMemberCode });
+        }
+      }
+    } catch (err: any) {
+      if (err?.code !== 'ACCOUNTS_DISABLED') {
+        Sentry.captureException(err, { tags: { context: 'server_auth' } });
+      }
+    }
+  }, []);
   const [isGuest, setIsGuest] = useState(false);
 
   // ─── Restore persisted auth state on mount ───
@@ -143,7 +173,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           cacheGet<User>(AUTH_USER_KEY),
           SecureStore.getItemAsync('auth_token'),
           storageGet(GUEST_KEY),
+          loadSession(),
         ]);
+        setServerLinked(!!getSession());
 
         if (cachedUser) {
           // Backward compat: users cached before auth overhaul won't have these fields.
@@ -152,14 +184,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const rawMethod = cachedUser.loginMethod as string | undefined;
           const loginMethod: LoginMethod =
             rawMethod === 'apple' ? 'apple'
+            : rawMethod === 'google' ? 'google'
             : rawMethod === 'guest' ? 'guest'
             : cachedUser.appleUserID ? 'apple'
+            : cachedUser.googleUserID ? 'google'
             : 'legacy';
           const esbLinked = cachedUser.esbLinked ?? (!!token && !!cachedUser.phone);
 
-          if (loginMethod === 'apple' && !esbLinked) {
-            // Apple user without ESB link — restore without authkey
-            setUser({ ...cachedUser, loginMethod, esbLinked, authkey: '' });
+          if (loginMethod === 'apple' || loginMethod === 'google') {
+            // Apple/Google user: always restore. The ESB token is only there if they
+            // linked a membership through ESB's WhatsApp check on this device.
+            setUser({ ...cachedUser, loginMethod, esbLinked, authkey: token || '' });
           } else if (token) {
             // Legacy phone-linked user or linked Apple user — restore with authkey
             setUser({ ...cachedUser, loginMethod, esbLinked: true, authkey: token });
@@ -170,6 +205,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (guestFlag === 'true' && !cachedUser) {
           setIsGuest(true);
         }
+
+        // Signed in with Google before server accounts existed: get a fresh ID token
+        // silently and create the server account in the background.
+        if (cachedUser?.googleUserID && !getSession() && googleSignInSupported) {
+          (async () => {
+            try {
+              const res = await googleSignin().GoogleSignin.signInSilently();
+              const idToken = (res as any)?.data?.idToken;
+              if (idToken) await linkServerAccount(() => authWithGoogle(idToken));
+            } catch { /* not signed in to Google any more: wait for next sign-in */ }
+          })();
+        }
       } catch (err) {
         Sentry.captureException(err, { tags: { context: 'auth_restore' } });
       } finally {
@@ -177,6 +224,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     })();
   }, []);
+
+  useEffect(() => {
+    if (!serverMembership || !user || user.memberCode) return;
+    const next: User = { ...user, phone: serverMembership.phone || user.phone, memberCode: serverMembership.memberCode, esbLinked: true };
+    setUser(next);
+    persistUser(next).catch(() => {});
+    setServerMembership(null);
+  }, [serverMembership, user]);
 
   // ─── Phone-based login (legacy; kept for linkESBAccount() to reuse) ───
   const login = useCallback(async (phone: string, authkey: string, branch: string, verifiedName?: string) => {
@@ -306,6 +361,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           storageRemove(GUEST_KEY),
         ]);
       }
+
+      // Server account (order history across devices). Background, never blocks sign-in.
+      if (credential.identityToken) {
+        void linkServerAccount(() => authWithApple(credential.identityToken!, storedName));
+      }
     } catch (err: any) {
       // Don't report user cancellations — those are normal. ERR_REQUEST_UNKNOWN comes
       // from iOS itself (e.g. no Apple ID / iCloud on the device): note it, but not as a crash.
@@ -389,6 +449,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         linkedData?.authkey ? SecureStore.setItemAsync('auth_token', linkedData.authkey) : Promise.resolve(),
         storageRemove(GUEST_KEY),
       ]);
+
+      // Server account (order history across devices). Background, never blocks sign-in.
+      const idToken = res.data.idToken;
+      if (idToken) void linkServerAccount(() => authWithGoogle(idToken));
     } catch (err: any) {
       const cancelled = err?.code === 'ERR_REQUEST_CANCELED'
         || (isErrorWithCode(err) && (err.code === statusCodes.SIGN_IN_CANCELLED || err.code === statusCodes.IN_PROGRESS));
@@ -439,6 +503,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [user]);
 
+  // ─── Membership verified by our server ───
+  const applyMembership = useCallback(async (m: { phone: string; memberCode: string | null; name?: string | null; authkey?: string }) => {
+    if (!user) return;
+    const next: User = {
+      ...user,
+      phone: m.phone,
+      memberCode: m.memberCode || '',
+      name: m.name || user.name,
+      authkey: m.authkey || user.authkey,
+      esbLinked: !!m.memberCode,
+    };
+    setUser(next);
+    await Promise.all([
+      persistUser(next),
+      m.authkey ? SecureStore.setItemAsync('auth_token', m.authkey) : Promise.resolve(),
+    ]);
+  }, [user]);
+
   // ─── Logout ───
   const logout = useCallback(async () => {
     if (user?.loginMethod === 'google' && googleSignInSupported) {
@@ -450,7 +532,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       SecureStore.deleteItemAsync('auth_token'),
       storageRemove(GUEST_KEY),
       cacheClear(CART_KEY),
+      clearSession(),
     ]);
+    setServerLinked(false);
     setUser(null);
     setIsGuest(false);
   }, [user]);
@@ -472,6 +556,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } catch (err) {
           Sentry.captureException(err, { tags: { context: 'apple_revoke' } });
         }
+      }
+    }
+
+    // Server account: delete the user and their saved orders. If this fails, stop
+    // here so the person can try again (the account must really be deleted).
+    if (getSession()) {
+      try {
+        await deleteMe();
+      } catch (err: any) {
+        if (err?.status !== 401) throw err; // 401 = already gone
       }
     }
 
@@ -499,7 +593,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Clear Apple-specific keys if applicable
       appleUserID ? SecureStore.deleteItemAsync(appleEsbLinkKey(appleUserID)) : Promise.resolve(),
       appleUserID ? SecureStore.deleteItemAsync(appleIdentityKey(appleUserID)) : Promise.resolve(),
+      clearSession(),
     ]);
+    setServerLinked(false);
     setUser(null);
     setIsGuest(false);
   }, [user]);
@@ -529,8 +625,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider
       value={{
-        user, isLoading, isGuest,
-        login, loginWithApple, loginWithGoogle, linkESBAccount, setApplePhoneLocal,
+        user, isLoading, isGuest, serverLinked,
+        login, loginWithApple, loginWithGoogle, linkESBAccount, applyMembership, setApplePhoneLocal,
         logout, setGuest: setGuestMode, updateName, deleteAccount,
       }}
     >

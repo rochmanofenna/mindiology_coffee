@@ -2,6 +2,7 @@
 // All ESB calls go through your middleware (server/index.ts)
 import Constants from 'expo-constants';
 import { tr } from '@/i18n';
+import { getSession } from '@/services/session';
 
 // Production middleware hosted on Railway. Can be overridden at build time
 // via EXPO_PUBLIC_API_URL in eas.json, or in .env for local testing.
@@ -32,8 +33,11 @@ const api = async (path: string, opts: Opts = {}) => {
   const url = new URL(`${API}${path}`);
   if (opts.branch) url.searchParams.set('branch', opts.branch);
 
+  const session = getSession();
   const headers: Record<string, string> = {
     ...(opts.body ? { 'Content-Type': 'application/json' } : {}),
+    // Our own account session (not ESB's). The server ignores it where it isn't needed.
+    ...(session ? { Authorization: `Bearer ${session}` } : {}),
     ...(opts.headers || {}),
   };
 
@@ -438,8 +442,41 @@ export interface UserAddress {
 export const getUserAddresses = (userToken: string): Promise<UserAddress[] | { data: UserAddress[] }> =>
   api('/api/user/addresses', { headers: { 'x-user-token': userToken } });
 
-export const registerPushToken = (phone: string, token: string) =>
-  api('/api/push/register', { body: { phone, token } });
+/** Push token for the signed-in account (needs a server session). */
+export const registerPushToken = (token: string, platform: string) =>
+  api('/me/push-token', { body: { token, platform } });
+
+// ─── Server accounts ───
+export interface ServerUser {
+  id: string; email: string | null; name: string | null; phone: string | null;
+  esbMemberCode: string | null; providers: string[];
+}
+export interface ServerAuthResponse { sessionToken: string; user: ServerUser }
+
+export const authWithApple = (identityToken: string, name?: string): Promise<ServerAuthResponse> =>
+  api('/auth/apple', { body: { identityToken, name } });
+
+export const authWithGoogle = (idToken: string): Promise<ServerAuthResponse> =>
+  api('/auth/google', { body: { idToken } });
+
+export const getMe = (): Promise<{ user: ServerUser }> => api('/me');
+
+export const deleteMe = () => api('/me', { method: 'DELETE' });
+
+// ESB Loop membership linking (verified with ESB's WhatsApp check)
+export const startMembershipLink = (branch: string): Promise<{ url: string; expiresAt: string | null }> =>
+  api('/me/membership/start', { body: { branch } });
+
+export interface MembershipVerifyResult {
+  status: 'PENDING' | 'EXPIRED' | 'VERIFIED';
+  phone?: string; memberCode?: string | null; name?: string | null; authkey?: string;
+}
+export const verifyMembershipLink = (branch: string): Promise<MembershipVerifyResult> =>
+  api('/me/membership/verify', { body: { branch } });
+
+/** Order history saved by our server, newest first. Pass nextBefore to get the next page. */
+export const getMyOrders = (before?: string): Promise<{ data: any[]; nextBefore: string | null }> =>
+  api(`/me/orders${before ? `?before=${encodeURIComponent(before)}` : ''}`);
 
 // ─── Sign in with Apple token revocation (account deletion, guideline 5.1.1(v)) ───
 export const revokeAppleToken = (authorizationCode: string) =>
