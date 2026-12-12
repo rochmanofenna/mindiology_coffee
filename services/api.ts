@@ -45,13 +45,14 @@ const api = async (path: string, opts: Opts = {}) => {
   });
   if (!res.ok) {
     const text = await res.text();
-    let err: any;
-    try { err = JSON.parse(text); } catch { err = { message: text || `HTTP ${res.status}` }; }
-    if (err && typeof err === 'object') {
-      err.status = res.status;
-      if (res.status === 429) err.message = tr('common.tooMany');
-    }
-    throw err;
+    let body: any;
+    try { body = JSON.parse(text); } catch { body = { message: text || `HTTP ${res.status}` }; }
+    if (!body || typeof body !== 'object') body = { message: String(body) };
+    const message = res.status === 429
+      ? tr('common.tooMany')
+      : (typeof body.message === 'string' && body.message) || `HTTP ${res.status}`;
+    // A real Error (so Sentry groups it and shows a stack), keeping the server's fields.
+    throw Object.assign(new Error(message), body, { message, status: res.status });
   }
   return res.json();
 };

@@ -83,6 +83,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const quickAdd = useCallback((item: AppMenuItem) => {
+    if (item.soldOut) return; // sold out: never add
     if (requiresChoice(item)) {
       router.push(`/item/${item.id}` as any);
     } else {

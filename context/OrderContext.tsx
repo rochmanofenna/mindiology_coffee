@@ -7,6 +7,10 @@ import { getOrder, getUserOrders, validatePayment } from '@/services/api';
 import { cacheGet, cacheSet, cacheClear } from '@/utils/cache';
 import { useAuth } from '@/context/AuthContext';
 import { tr } from '@/i18n';
+import { firstTime, reportStuckOrderOnce } from '@/utils/sentryOnce';
+
+// Stop polling an order after this many "not found" answers in a row from ESB.
+const MAX_NOT_FOUND = 3;
 
 const ACTIVE_ORDERS_KEY = 'cache:active_orders';
 const HISTORY_KEY = 'cache:order_history';
@@ -226,6 +230,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
   // activeOrders state is captured via ref to avoid stale closures across interval ticks.
   const activeOrdersRef = useRef<Order[]>([]);
   const pollTimers = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
+  const notFoundCounts = useRef<Map<string, number>>(new Map());
   const appState = useRef<AppStateStatus>(AppState.currentState);
 
   // Keep ref in sync with state on every change.
@@ -326,18 +331,13 @@ export function OrderProvider({ children }: { children: ReactNode }) {
           const elapsed = Date.now() - new Date(currentOrder.createdAt).getTime();
           if (elapsed > PAYMENT_STUCK_THRESHOLD_MS) {
             paymentStuckNow = true;
-            if (!currentOrder.paymentStuck) {
-              Sentry.captureMessage('Active order settled but flagPushToPOS stayed false', {
-                level: 'warning',
-                tags: { context: 'payment_reconciliation', orderId: order.orderId },
-                extra: {
-                  branchCode: order.branchCode,
-                  elapsedMs: elapsed,
-                  paymentTotal: payResult?.paymentTotal,
-                  flagPushToPOS: payResult?.flagPushToPOS,
-                },
-              });
-            }
+            reportStuckOrderOnce(order.orderId, {
+              source: 'orders_tab',
+              branchCode: order.branchCode,
+              elapsedMs: elapsed,
+              paymentTotal: payResult?.paymentTotal,
+              flagPushToPOS: payResult?.flagPushToPOS,
+            });
           }
         }
       } catch (err: any) {
@@ -356,10 +356,33 @@ export function OrderProvider({ children }: { children: ReactNode }) {
     try {
       const result = await getOrder(order.orderId, order.branchCode);
       newStatus = extractStatus(result);
-    } catch (err) {
-      Sentry.captureException(err, {
-        tags: { context: 'order_polling', orderId: order.orderId },
-      });
+      notFoundCounts.current.delete(order.orderId);
+    } catch (err: any) {
+      const status = err?.status ?? err?.response?.status;
+      if (status === 404) {
+        // ESB doesn't know this order. After a few tries in a row, stop polling it
+        // and report once, instead of reporting every 10 seconds.
+        const n = (notFoundCounts.current.get(order.orderId) ?? 0) + 1;
+        notFoundCounts.current.set(order.orderId, n);
+        if (n >= MAX_NOT_FOUND) {
+          const timer = pollTimers.current.get(order.orderId);
+          if (timer) {
+            clearInterval(timer);
+            pollTimers.current.delete(order.orderId);
+          }
+          if (firstTime(`notfound:${order.orderId}`)) {
+            Sentry.captureMessage('Order not found at ESB; polling stopped', {
+              level: 'warning',
+              tags: { context: 'order_polling', orderId: order.orderId },
+              extra: { branchCode: order.branchCode, attempts: n },
+            });
+          }
+        }
+      } else if (firstTime(`pollerr:${order.orderId}`)) {
+        Sentry.captureException(err, {
+          tags: { context: 'order_polling', orderId: order.orderId },
+        });
+      }
       return;
     }
 
@@ -555,6 +578,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
   };
 
   const fetchHistory = useCallback(async (userToken: string) => {
+    if (!userToken) return; // not signed in to ESB: there's no server history to load
     setLoadingHistory(true);
     setHistoryError(null);
     try {
@@ -574,6 +598,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loadMoreHistory = useCallback(async (userToken: string) => {
+    if (!userToken) { setHasMoreHistory(false); return; }
     const nextPage = historyPage + 1;
     setLoadingHistory(true);
     try {

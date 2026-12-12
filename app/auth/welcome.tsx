@@ -1,6 +1,6 @@
 // app/auth/welcome.tsx — Welcome Screen
 // Login paths: Sign in with Apple (iOS, primary — Apple Guideline 4.8),
-// Sign in with Google (Android), Guest.
+// Sign in with Google (Android; iOS once configured), Guest.
 import Constants from 'expo-constants';
 import { useState, useEffect } from 'react';
 import {
@@ -15,7 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Haptics from 'expo-haptics';
 import { Colors, Font, Spacing } from '@/constants/theme';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth, googleSignInSupported } from '@/context/AuthContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLang } from '@/i18n';
 import { GoogleSignInButton } from '@/components/GoogleSignInButton';
@@ -31,7 +31,7 @@ export default function WelcomeScreen() {
   const [loadingApple, setLoadingApple] = useState(false);
   const [appleAvailable, setAppleAvailable] = useState(false);
   const [loadingGoogle, setLoadingGoogle] = useState(false);
-  const googleAvailable = Platform.OS === 'android';
+  const googleAvailable = googleSignInSupported;
 
   useEffect(() => {
     if (Platform.OS === 'ios') {
@@ -46,7 +46,10 @@ export default function WelcomeScreen() {
       await loginWithApple();
       router.replace('/');
     } catch (err: any) {
-      if (err.code !== 'ERR_REQUEST_CANCELED') {
+      if (err?.code === 'ERR_REQUEST_UNKNOWN') {
+        // iOS couldn't start Sign in with Apple (usually no Apple ID / iCloud on the device).
+        Alert.alert(t('welcome.signInFailed'), t('welcome.appleUnavailableBody'));
+      } else if (err?.code !== 'ERR_REQUEST_CANCELED') {
         Alert.alert(t('welcome.signInFailed'), t('welcome.signInFailedBody'));
       }
     } finally {
@@ -132,7 +135,7 @@ export default function WelcomeScreen() {
           </View>
         )}
 
-        {/* Sign in with Google — Android's equivalent of the Apple button */}
+        {/* Sign in with Google: Android, and iOS once a Google iOS client ID is configured */}
         {googleAvailable && (
           <GoogleSignInButton
             label={t('welcome.google')}

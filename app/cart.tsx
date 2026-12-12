@@ -164,6 +164,10 @@ function OrderConfirmation({
 // ---------------------------------------------------------------------------
 type OrderMode = 'dineIn' | 'takeAway' | 'delivery';
 
+// Table number is optional. ESB requires a tableName for dine-in orders,
+// so send this when the customer leaves it empty.
+const DEFAULT_TABLE_NAME = 'Dine In';
+
 const ORDER_MODES: { key: OrderMode; label: string; icon: string }[] = [
   { key: 'dineIn', label: 'Dine In', icon: 'restaurant-outline' },
   { key: 'takeAway', label: 'Take Away', icon: 'bag-handle-outline' },
@@ -176,12 +180,23 @@ export default function CartScreen() {
   const { user } = useAuth();
   const { t } = useLang();
   const { cart, updateQty, removeItem, clearCart, subtotal, subtotalRupiah } = useCart();
-  const { taxRate, serviceRate, branch: branchData, currentBranchCode, paymentMethods: branchPaymentMethods, isOpen: branchOpen, opensLabel, refreshOpenStatus, allItems } = useBranch();
+  const { taxRate, serviceRate, branch: branchData, currentBranchCode, paymentMethods: branchPaymentMethods, isOpen: branchOpen, opensLabel, refreshOpenStatus, refreshMenu, allItems } = useBranch();
   // Check required choices against the live menu — carts saved before the picker existed have no `packages`.
   const lineMissingChoice = (item: CartItem) =>
     missingChoice({ packages: allItems.find(a => a.id === item.id)?.packages ?? item.packages, selectedPackages: item.selectedPackages });
-  // Fresh open/closed status every time the cart opens — ESB refuses orders when the branch is closed.
-  useEffect(() => { refreshOpenStatus().catch(() => {}); }, [refreshOpenStatus]);
+  // Sold out = the live menu marks it sold out, it's gone from the menu, or a chosen option is sold out.
+  const lineSoldOut = (item: CartItem) => {
+    if (allItems.length === 0) return false; // menu not loaded yet
+    const live = allItems.find(a => a.id === item.id);
+    if (!live || live.soldOut) return true;
+    const soldOutOptions = new Set(live.packages.flatMap(g => g.options.filter(o => o.soldOut).map(o => o.id)));
+    return (item.selectedPackages ?? []).some(p => soldOutOptions.has(p.id));
+  };
+  // Fresh open/closed status and sold-out status every time the cart opens.
+  useEffect(() => {
+    refreshOpenStatus().catch(() => {});
+    refreshMenu().catch(() => {});
+  }, [refreshOpenStatus, refreshMenu]);
   const { addActiveOrder } = useOrder();
 
   const [orderMode, setOrderMode] = useState<OrderMode>('takeAway');
@@ -601,7 +616,7 @@ export default function CartScreen() {
             longitude: orderMode === 'delivery' && deliveryLng ? deliveryLng : (branchData?.longitude ?? 106.716),
             memberID: user?.memberCode || '',
             salesMenus,
-            tableName: orderMode === 'dineIn' ? tableNumber || null : null,
+            tableName: orderMode === 'dineIn' ? (tableNumber.trim() || DEFAULT_TABLE_NAME) : null,
             scheduledAt: null,
             deliveryCourierID: orderMode === 'delivery' ? deliveryCourierID : 0,
             userToken: user?.authkey || '',
@@ -707,7 +722,7 @@ export default function CartScreen() {
           refApp: null,
           userToken: user?.authkey || '',
           paymentPhoneNumber: phone62,
-          tableName: orderMode === 'dineIn' ? tableNumber || null : null,
+          tableName: orderMode === 'dineIn' ? (tableNumber.trim() || DEFAULT_TABLE_NAME) : null,
           tokenID: '',
           authenticationID: '',
           cvn: '',
@@ -816,6 +831,10 @@ export default function CartScreen() {
           setCooldownSeconds(3);
           Alert.alert(t('cart.serverError'), t('cart.retryIn', { n: newRetryCount }), [{ text: t('common.ok') }]);
         }
+      } else if (/MENU_NOT_FOUND|SOLD_?OUT|NOT_AVAILABLE/i.test(`${msg} ${err?.code ?? ''}`)) {
+        // An item sold out or was removed since the menu loaded: refresh so the cart shows which one.
+        refreshMenu().catch(() => {});
+        Alert.alert(t('cart.orderFailed'), t('cart.itemUnavailable'), [{ text: t('common.ok') }]);
       } else {
         Alert.alert(t('cart.orderFailed'), msg || t('cart.genericError'), [{ text: t('common.ok') }]);
       }
@@ -891,7 +910,8 @@ export default function CartScreen() {
 
   // Determine if checkout should be disabled
   const hasMissingChoice = cart.some(lineMissingChoice);
-  const checkoutDisabled = cart.length === 0 || !branchOpen || hasMissingChoice || loading || cooldownSeconds > 0 || (!paymentMethod && availablePayments.length > 0) || (orderMode === 'dineIn' && !tableNumber.trim()) || (orderMode === 'delivery' && (!deliveryChecked || !!deliveryError));
+  const hasSoldOut = cart.some(lineSoldOut);
+  const checkoutDisabled = cart.length === 0 || !branchOpen || hasSoldOut || hasMissingChoice || loading || cooldownSeconds > 0 || (!paymentMethod && availablePayments.length > 0) || (orderMode === 'delivery' && (!deliveryChecked || !!deliveryError));
 
   // Main cart view ---------------------------------------------------------
   return (
@@ -1072,6 +1092,13 @@ export default function CartScreen() {
                     {[...(item.selectedPackages ?? []), ...(item.selectedExtras ?? [])].map(e => titleCase(e.name)).join(', ')}
                   </Text>
                 )}
+                {lineSoldOut(item) ? (
+                  <TouchableOpacity onPress={() => removeItem(i)}>
+                    <Text style={[styles.cardNotes, { color: Colors.hibiscus, fontStyle: 'normal' }]}>
+                      {t('cart.itemSoldOut')}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
                 {lineMissingChoice(item) ? (
                   <TouchableOpacity onPress={() => { removeItem(i); router.push(`/item/${item.id}` as any); }}>
                     <Text style={[styles.cardNotes, { color: Colors.hibiscus, fontStyle: 'normal' }]}>
@@ -1253,7 +1280,7 @@ export default function CartScreen() {
             ]}
           >
             <Text style={styles.checkoutBtnText}>
-              {!branchOpen ? t('cart.branchClosed') : hasMissingChoice ? t('cart.completeChoices') : loading ? t('cart.processing') : cooldownSeconds > 0 ? t('cart.waitSeconds', { n: cooldownSeconds }) : t('cart.orderNowPrice', { price: fmtPrice(total) })}
+              {!branchOpen ? t('cart.branchClosed') : hasSoldOut ? t('cart.removeSoldOut') : hasMissingChoice ? t('cart.completeChoices') : loading ? t('cart.processing') : cooldownSeconds > 0 ? t('cart.waitSeconds', { n: cooldownSeconds }) : t('cart.orderNowPrice', { price: fmtPrice(total) })}
             </Text>
           </LinearGradient>
         </TouchableOpacity>
