@@ -22,6 +22,15 @@ const ENV_CONFIG = {
 export const PRIVACY_POLICY_URL = 'https://mindiologycoffee-production.up.railway.app/privacy';
 export const SUPPORT_URL = 'https://mindiologycoffee-production.up.railway.app/support';
 
+/**
+ * Google Sign-In OAuth client IDs (Google Cloud → Credentials).
+ * iOS: when this is empty the Google button stays hidden on iPhone. Filling it in
+ * also requires adding the google-signin config plugin to app.json with
+ * iosUrlScheme = the reversed client ID (com.googleusercontent.apps.<...>).
+ */
+export const GOOGLE_IOS_CLIENT_ID = '';
+export const GOOGLE_WEB_CLIENT_ID = '';
+
 export const CONFIG = {
   // Current environment
   ENV,

@@ -7,6 +7,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Sentry from '@sentry/react-native';
 import { Platform } from 'react-native';
+import { GOOGLE_IOS_CLIENT_ID, GOOGLE_WEB_CLIENT_ID } from '@/constants/config';
 import { checkMembership, lookupMember, revokeAppleToken } from '@/services/api';
 import {
   cacheGet,
@@ -81,14 +82,20 @@ const appleIdentityKey = (userID: string) => `apple_identity_${userID}`;
 const appleEsbLinkKey = (userID: string) => `apple_esb_link_${userID}`;
 const googleEsbLinkKey = (userID: string) => `google_esb_link_${userID}`;
 
-// Loaded lazily and only on Android: the native module isn't linked on iOS
-// (react-native.config.js), so importing it there would crash.
+// Loaded lazily so the native module is only touched when Google sign-in is
+// actually used (on iOS it's only shown once GOOGLE_IOS_CLIENT_ID is set).
+export const googleSignInSupported =
+  Platform.OS === 'android' || (Platform.OS === 'ios' && !!GOOGLE_IOS_CLIENT_ID);
+
 function googleSignin() {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const mod = require('@react-native-google-signin/google-signin') as typeof import('@react-native-google-signin/google-signin');
-  // No webClientId: we only need the Google account's id, name and email on
-  // the device (same model as Sign in with Apple), not a server token.
-  mod.GoogleSignin.configure({});
+  // Identity stays on the device (same model as Sign in with Apple). The web
+  // client ID is only needed once the server verifies Google tokens.
+  mod.GoogleSignin.configure({
+    ...(GOOGLE_IOS_CLIENT_ID ? { iosClientId: GOOGLE_IOS_CLIENT_ID } : {}),
+    ...(GOOGLE_WEB_CLIENT_ID ? { webClientId: GOOGLE_WEB_CLIENT_ID } : {}),
+  });
   return mod;
 }
 
@@ -322,13 +329,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // ─── Sign in with Google (Android) ───
+  // ─── Sign in with Google (Android, and iOS once configured) ───
   const loginWithGoogle = useCallback(async () => {
-    if (Platform.OS !== 'android') throw new Error('Google Sign-In is only available on Android');
+    if (!googleSignInSupported) throw new Error('Google Sign-In is not available on this device');
     const { GoogleSignin, isSuccessResponse, isErrorWithCode, statusCodes } = googleSignin();
     let step = 'hasPlayServices';
     try {
-      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      if (Platform.OS === 'android') {
+        await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      }
       step = 'signIn';
       const res = await GoogleSignin.signIn();
       if (!isSuccessResponse(res)) {
@@ -429,7 +438,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // ─── Logout ───
   const logout = useCallback(async () => {
-    if (user?.loginMethod === 'google' && Platform.OS === 'android') {
+    if (user?.loginMethod === 'google' && googleSignInSupported) {
       // Forget the chosen Google account so the next sign-in shows the account picker.
       try { await googleSignin().GoogleSignin.signOut(); } catch { /* ignore */ }
     }
@@ -466,7 +475,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Google users: revoke the app's access to their Google account, then sign out.
     // Like the Apple revoke, a failure here never blocks the deletion.
     const googleUserID = user?.googleUserID;
-    if (googleUserID && Platform.OS === 'android') {
+    if (googleUserID && googleSignInSupported) {
       try {
         const { GoogleSignin } = googleSignin();
         await GoogleSignin.revokeAccess();
