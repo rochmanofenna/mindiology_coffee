@@ -40,7 +40,13 @@
       "expo-asset",
       "expo-brightness",
       "expo-notifications",
-      "expo-apple-authentication"
+      "expo-apple-authentication",
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.854829252512-39mqe4rjpnhartuga9hkofean16nhm0q"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

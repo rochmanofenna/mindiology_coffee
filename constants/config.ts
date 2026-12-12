@@ -23,13 +23,13 @@ export const PRIVACY_POLICY_URL = 'https://mindiologycoffee-production.up.railwa
 export const SUPPORT_URL = 'https://mindiologycoffee-production.up.railway.app/support';
 
 /**
- * Google Sign-In OAuth client IDs (Google Cloud → Credentials).
- * iOS: when this is empty the Google button stays hidden on iPhone. Filling it in
- * also requires adding the google-signin config plugin to app.json with
- * iosUrlScheme = the reversed client ID (com.googleusercontent.apps.<...>).
+ * Google Sign-In OAuth client IDs (Google Cloud project "Mindiology", mindiology-517512,
+ * on rochmanofenna@gmail.com). The iOS client's reversed ID is the iosUrlScheme of the
+ * google-signin plugin in app.json; keep them in sync. The web client ID is for the
+ * server to verify Google sign-ins later. These IDs are public, not secrets.
  */
-export const GOOGLE_IOS_CLIENT_ID = '';
-export const GOOGLE_WEB_CLIENT_ID = '';
+export const GOOGLE_IOS_CLIENT_ID = '854829252512-39mqe4rjpnhartuga9hkofean16nhm0q.apps.googleusercontent.com';
+export const GOOGLE_WEB_CLIENT_ID = '854829252512-6c0mq1cindpg06gvqk90j5bovhjrhovd.apps.googleusercontent.com';
 
 export const CONFIG = {
   // Current environment
