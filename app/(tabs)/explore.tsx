@@ -81,7 +81,7 @@ export default function ExploreScreen() {
   const renderItemCard = (item: typeof allItems[0], badge?: string) => (
     <PressableCard
       key={item.id}
-      style={styles.gridCard}
+      style={item.soldOut ? { ...styles.gridCard, opacity: 0.5 } : styles.gridCard}
       onPress={() => router.push(`/item/${item.id}`)}
     >
       <View style={styles.gridImageWrap}>
@@ -102,16 +102,22 @@ export default function ExploreScreen() {
         <Text style={styles.gridName} numberOfLines={2}>{titleCase(item.name)}</Text>
         <View style={styles.gridBottom}>
           <Text style={styles.gridPrice}>{fmtPrice(item.price)}</Text>
-          <TouchableOpacity
-            style={styles.miniAdd}
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              quickAdd(item);
-            }}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="add" size={16} color="#fff" />
-          </TouchableOpacity>
+          {item.soldOut ? (
+            <View style={styles.habisBadge}>
+              <Text style={styles.habisText}>{t('item.soldOut')}</Text>
+            </View>
+          ) : (
+            <TouchableOpacity
+              style={styles.miniAdd}
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                quickAdd(item);
+              }}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="add" size={16} color="#fff" />
+            </TouchableOpacity>
+          )}
         </View>
       </View>
     </PressableCard>
@@ -545,6 +551,8 @@ const styles = StyleSheet.create({
     color: Colors.greenForest,
     letterSpacing: -0.2,
   },
+  habisBadge: { backgroundColor: Colors.hibiscusLight, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
+  habisText: { fontFamily: Font.bold, fontSize: 10, color: Colors.hibiscus },
   miniAdd: {
     width: 30,
     height: 30,

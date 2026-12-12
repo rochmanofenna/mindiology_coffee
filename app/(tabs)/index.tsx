@@ -82,8 +82,9 @@ export default function HomeScreen() {
   const { loading, error, allItems, branch, menu, tabGroups, reload, setBranchCode, currentBranchCode, isOpen, todayHours, opensLabel } = useBranch();
 
   // Chef picks, falling back to items that have photos
-  const rawRecs = allItems.filter(i => i.rec);
-  const recs = rawRecs.length > 0 ? rawRecs.slice(0, 8) : allItems.filter(i => i.imageUrl).slice(0, 8);
+  const available = allItems.filter(i => !i.soldOut);
+  const rawRecs = available.filter(i => i.rec);
+  const recs = rawRecs.length > 0 ? rawRecs.slice(0, 8) : available.filter(i => i.imageUrl).slice(0, 8);
 
   // Category chips: the branch's real ESB categories, in menu order
   const categories = useMemo(() => {

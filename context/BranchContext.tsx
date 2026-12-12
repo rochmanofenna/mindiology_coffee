@@ -33,6 +33,8 @@ interface BranchState {
   opensLabel: string | null;
   /** Re-fetch branch settings only (open status), e.g. when the cart opens. */
   refreshOpenStatus: () => Promise<void>;
+  /** Re-fetch the menu (sold-out status) without showing a loading state. */
+  refreshMenu: () => Promise<void>;
 }
 
 /** Current day (1 = Mon … 7 = Sun) and HH:MM in WIB (UTC+7), independent of the phone's time zone. */
@@ -195,10 +197,30 @@ export function BranchProvider({ children }: { children: ReactNode }) {
       setNow(Date.now());
     } catch { /* keep last known */ }
   }, []);
+  // Sold-out status changes during the day, so re-fetch the menu quietly when the
+  // app comes back to the foreground and when the cart opens (not only on branch change).
+  const refreshMenu = useCallback(async () => {
+    const code = branchCodeRef.current;
+    try {
+      const branchData = await getBranchSettings(code);
+      const menuVp =
+        getVisitPurposeID(branchData, 'takeAway') ??
+        branchData.orderModes?.[0]?.visitPurposeID ??
+        FALLBACK_VISIT_PURPOSE;
+      const transformed = transformMenuResponse(await getMenu(code, menuVp));
+      if (branchCodeRef.current !== code) return;
+      setBranch(branchData);
+      setTabGroups(transformed.tabGroups);
+      setMenu(transformed.menu);
+      setAllItems(transformed.allItems);
+      await cacheSet(`cache:menu_${code}`, transformed);
+    } catch { /* keep last known */ }
+  }, []);
+
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 60_000);
     const sub = AppState.addEventListener('change', st => {
-      if (st === 'active') { setNow(Date.now()); refreshOpenStatus().catch(() => {}); }
+      if (st === 'active') { setNow(Date.now()); refreshMenu().catch(() => {}); }
     });
     return () => { clearInterval(t); sub.remove(); };
   }, []);
@@ -222,7 +244,7 @@ export function BranchProvider({ children }: { children: ReactNode }) {
       reload: load,
       setBranchCode: setBranchCodeState,
       currentBranchCode: branchCode,
-      isOpen, todayHours, opensLabel, refreshOpenStatus,
+      isOpen, todayHours, opensLabel, refreshOpenStatus, refreshMenu,
     }}>
       {children}
     </BranchContext.Provider>
