@@ -46,7 +46,10 @@ export default function WelcomeScreen() {
       await loginWithApple();
       router.replace('/');
     } catch (err: any) {
-      if (err.code !== 'ERR_REQUEST_CANCELED') {
+      if (err?.code === 'ERR_REQUEST_UNKNOWN') {
+        // iOS couldn't start Sign in with Apple (usually no Apple ID / iCloud on the device).
+        Alert.alert(t('welcome.signInFailed'), t('welcome.appleUnavailableBody'));
+      } else if (err?.code !== 'ERR_REQUEST_CANCELED') {
         Alert.alert(t('welcome.signInFailed'), t('welcome.signInFailedBody'));
       }
     } finally {

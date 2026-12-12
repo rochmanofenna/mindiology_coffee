@@ -307,8 +307,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ]);
       }
     } catch (err: any) {
-      // Don't report user cancellations — those are normal.
-      if (err?.code !== 'ERR_REQUEST_CANCELED') {
+      // Don't report user cancellations — those are normal. ERR_REQUEST_UNKNOWN comes
+      // from iOS itself (e.g. no Apple ID / iCloud on the device): note it, but not as a crash.
+      if (err?.code === 'ERR_REQUEST_UNKNOWN') {
+        Sentry.addBreadcrumb({ category: 'auth', level: 'warning', message: 'Sign in with Apple: ERR_REQUEST_UNKNOWN', data: { step } });
+      } else if (err?.code !== 'ERR_REQUEST_CANCELED') {
         Sentry.captureException(err, {
           tags: {
             context: 'apple_sign_in',

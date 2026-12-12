@@ -289,6 +289,7 @@ const id = {
   "welcome.headline": "Kopi, makanan,\ntanpa antre.",
   "welcome.signInFailed": "Gagal Masuk",
   "welcome.signInFailedBody": "Terjadi kesalahan saat masuk dengan Apple. Silakan coba lagi.",
+  "welcome.appleUnavailableBody": "Sign in with Apple belum bisa digunakan di perangkat ini. Pastikan kamu sudah masuk ke Apple ID di Pengaturan, atau masuk dengan cara lain.",
   "welcome.signInFailedBodyGoogle": "Terjadi kesalahan saat masuk dengan Google. Silakan coba lagi.",
   "welcome.tagline": "Pesan dari Mindiology Coffee, Sandwicherie Lakeside dan Kamarasan — ambil saat sudah siap.",
 } as const;
@@ -583,6 +584,7 @@ const en: Record<StringKey, string> = {
   "welcome.headline": "Coffee, food,\nno queue.",
   "welcome.signInFailed": "Sign In Failed",
   "welcome.signInFailedBody": "Something went wrong with Sign in with Apple. Please try again.",
+  "welcome.appleUnavailableBody": "Sign in with Apple isn't available on this device right now. Make sure you're signed in to your Apple ID in Settings, or sign in another way.",
   "welcome.signInFailedBodyGoogle": "Something went wrong with Sign in with Google. Please try again.",
   "welcome.tagline": "Order from Mindiology Coffee, Sandwicherie Lakeside and Kamarasan — pick up when it’s ready.",
 };

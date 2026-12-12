@@ -831,7 +831,7 @@ export default function CartScreen() {
           setCooldownSeconds(3);
           Alert.alert(t('cart.serverError'), t('cart.retryIn', { n: newRetryCount }), [{ text: t('common.ok') }]);
         }
-      } else if (/MENU_NOT_FOUND|SOLD_?OUT|NOT_AVAILABLE/i.test(msg)) {
+      } else if (/MENU_NOT_FOUND|SOLD_?OUT|NOT_AVAILABLE/i.test(`${msg} ${err?.code ?? ''}`)) {
         // An item sold out or was removed since the menu loaded: refresh so the cart shows which one.
         refreshMenu().catch(() => {});
         Alert.alert(t('cart.orderFailed'), t('cart.itemUnavailable'), [{ text: t('common.ok') }]);

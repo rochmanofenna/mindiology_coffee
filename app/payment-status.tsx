@@ -9,6 +9,7 @@ import * as Haptics from 'expo-haptics';
 import * as Sentry from '@sentry/react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { validatePayment, type PaymentValidateResponse } from '@/services/api';
+import { reportStuckOrderOnce } from '@/utils/sentryOnce';
 import { Colors, Font, Radius } from '@/constants/theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBranch } from '@/context/BranchContext';
@@ -162,18 +163,14 @@ export default function PaymentStatusScreen() {
         if (elapsedMs > STUCK_THRESHOLD_MS) {
           setMode('paid_but_not_pushed');
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
-          Sentry.captureMessage('Payment settled but flagPushToPOS stayed false', {
-            level: 'warning',
-            tags: { context: 'payment_reconciliation' },
-            extra: {
-              orderID,
-              branchCode,
-              elapsedMs,
-              pollCount,
-              paymentTotal: data.paymentTotal,
-              flagPushToPOS: data.flagPushToPOS,
-              errorMessage: data.errorMessage,
-            },
+          reportStuckOrderOnce(orderID, {
+            source: 'payment_screen',
+            branchCode,
+            elapsedMs,
+            pollCount,
+            paymentTotal: data.paymentTotal,
+            flagPushToPOS: data.flagPushToPOS,
+            errorMessage: data.errorMessage,
           });
         }
         return;
