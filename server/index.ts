@@ -12,6 +12,8 @@ import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import crypto from 'node:crypto';
+import { migrate, accountsEnabled } from './db';
+import { accountsRouter, optionalUser, requireUser, savePushToken, recordOrder, updateOrderFromEsb, pushTokensForOrder, type AuthedRequest } from './accounts';
 
 const app = express();
 
@@ -45,6 +47,8 @@ app.use('/api/order', (req, res, next) =>
     ? orderCreateLimiter(req, res, next)
     : orderReadLimiter(req, res, next));
 app.use('/api/membership/', limiter(60));
+app.use('/auth/', limiter(20));   // sign-in: token checks
+app.use('/me', limiter(120));
 
 // ─── Security: Input validation helpers ───
 const PATTERNS = {
@@ -224,13 +228,15 @@ app.post('/api/order/calculate', async (req, res) => {
 });
 
 // POST /api/order
-app.post('/api/order', async (req, res) => {
+app.post('/api/order', optionalUser, async (req: AuthedRequest, res) => {
   try {
-    const { branch, ...orderData } = req.body;
+    // clientSummary (item names/prices for order history) is ours, not ESB's.
+    const { branch, clientSummary, ...orderData } = req.body;
     validate(branch, PATTERNS.branch, 'branch');
     console.log(`[order] Submitting to ESB for branch ${branch}`);
     const data = await esb('/qsv1/order', { method: 'POST', branch, body: orderData });
     console.log(`[order] ESB response: orderID=${data?.orderID || data?.data?.orderID || 'unknown'}`);
+    await recordOrder(req.userId, branch, data, orderData, clientSummary);
     res.json(data);
   } catch (err: any) {
     console.error(`[order] ESB error:`, err.message || err);
@@ -245,13 +251,14 @@ app.post('/api/order', async (req, res) => {
 // displays on-screen; the cashier scans it from the POS to finalize the order.
 // No paymentMethodID, no amount, no calculate-total — ESB doesn't charge the
 // customer here, it just registers the order and returns the handoff QR.
-app.post('/api/order/qr-data', async (req, res) => {
+app.post('/api/order/qr-data', optionalUser, async (req: AuthedRequest, res) => {
   try {
-    const { branch, ...orderData } = req.body;
+    const { branch, clientSummary, ...orderData } = req.body;
     validate(branch, PATTERNS.branch, 'branch');
     console.log(`[order-qr] Submitting cashier QR order to ESB for branch ${branch}`);
     const data = await esb('/qsv1/order/qrData', { method: 'POST', branch, body: orderData });
     console.log(`[order-qr] ESB response: orderID=${data?.orderID || data?.data?.orderID || 'unknown'}`);
+    await recordOrder(req.userId, branch, data, { ...orderData, paymentMethodID: 'cashier' }, clientSummary);
     res.json(data);
   } catch (err: any) {
     console.error(`[order-qr] ESB error:`, err.message || err);
@@ -266,6 +273,7 @@ app.get('/api/order/:orderId', async (req, res) => {
     const orderId = validate(req.params.orderId, PATTERNS.orderId, 'orderId');
     const branch = validate(req.query.branch, PATTERNS.branch, 'branch');
     const data = await esb(`/qsv1/order/${orderId}`, { branch });
+    updateOrderFromEsb(orderId, 'order', data);
     res.json(data);
   } catch (err: any) {
     console.error(`[order-track] Error:`, err.message || err);
@@ -280,6 +288,7 @@ app.get('/api/payment/validate/:orderId', async (req, res) => {
     const orderId = validate(req.params.orderId, PATTERNS.orderId, 'orderId');
     const branch = validate(req.query.branch, PATTERNS.branch, 'branch');
     const data = await esb(`/qsv1/payment/validate/${orderId}`, { branch });
+    updateOrderFromEsb(orderId, 'payment', data);
     res.json(data);
   } catch (err: any) {
     console.error(`[payment-validate] Error:`, err.message || err);
@@ -410,11 +419,11 @@ function verifyWebhook(req: express.Request): boolean {
 // ESB sends order updates here every 60s for 30 min
 app.post('/webhooks/esb/order', async (req, res) => {
   if (!verifyWebhook(req)) { res.status(401).json({ error: true, message: 'Unauthorized' }); return; }
-  const { orderID, status, phoneNumber } = req.body;
+  const { orderID, status } = req.body;
   console.log(`Order ${orderID}: ${status}`);
 
   // Send push notification if we have the customer's token
-  if (phoneNumber && status) {
+  if (orderID && status) {
     const statusLabels: Record<string, string> = {
       processing: 'Pesanan sedang diproses',
       ready: 'Pesanan siap diambil!',
@@ -422,7 +431,7 @@ app.post('/webhooks/esb/order', async (req, res) => {
       cancelled: 'Pesanan dibatalkan',
     };
     const label = statusLabels[status];
-    if (label) sendPushToPhone(phoneNumber, 'Kamarasan', `${label} (${orderID})`);
+    if (label) sendPushForOrder(orderID, 'Kamarasan', `${label} (${orderID})`);
   }
 
   res.json({ pushOrderStatus: "true" });
@@ -431,9 +440,9 @@ app.post('/webhooks/esb/order', async (req, res) => {
 // ESB sends when order is ready for pickup
 app.post('/webhooks/esb/pickup', async (req, res) => {
   if (!verifyWebhook(req)) { res.status(401).json({ error: true, message: 'Unauthorized' }); return; }
-  const { orderID, phoneNumber } = req.body;
+  const { orderID } = req.body;
   console.log(`Order ${orderID} ready for pickup!`);
-  if (phoneNumber) sendPushToPhone(phoneNumber, 'Kamarasan', `Pesanan ${orderID} siap diambil!`);
+  if (orderID) sendPushForOrder(orderID, 'Kamarasan', `Pesanan ${orderID} siap diambil!`);
   res.json({ received: true });
 });
 
@@ -716,30 +725,23 @@ app.get('/api/user/addresses', async (req, res) => {
 // 11. PUSH NOTIFICATIONS
 // ═══════════════════════════════════════
 
-// In-memory token store (replace with DB in production)
-const pushTokens = new Map<string, string>(); // phone → expoPushToken
+// Push tokens live in Postgres (push_tokens), linked to the signed-in user via
+// POST /me/push-token. This older route now needs a session too, and no longer
+// takes or logs a phone number.
+app.post('/api/push/register', requireUser, savePushToken);
 
-// POST /api/push/register — register device push token
-app.post('/api/push/register', (req, res) => {
-  const { phone, token } = req.body;
-  if (!phone || !token) { res.status(400).json({ error: true, message: 'Missing phone or token' }); return; }
-  pushTokens.set(phone, token);
-  console.log(`[push] Registered token for ${phone}`);
-  res.json({ success: true });
-});
-
-/** Send Expo push notification to a specific phone */
-async function sendPushToPhone(phone: string, title: string, body: string) {
-  const token = pushTokens.get(phone);
-  if (!token) return;
+/** Send an Expo push notification to the customer who placed this order. */
+async function sendPushForOrder(orderId: string, title: string, body: string) {
   try {
+    const tokens = await pushTokensForOrder(orderId);
+    if (!tokens.length) return;
     await fetch('https://exp.host/--/api/v2/push/send', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to: token, title, body, sound: 'default', channelId: 'orders' }),
+      body: JSON.stringify(tokens.map(to => ({ to, title, body, sound: 'default', channelId: 'orders' }))),
     });
   } catch (err) {
-    console.error(`[push] Failed to send to ${phone}:`, err);
+    console.error(`[push] Failed for order ${orderId}:`, err);
   }
 }
 
@@ -748,7 +750,7 @@ async function sendPushToPhone(phone: string, title: string, body: string) {
 // ═══════════════════════════════════════
 
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok' });
+  res.json({ status: 'ok', accounts: accountsEnabled() });
 });
 
 // ═══════════════════════════════════════
@@ -989,6 +991,9 @@ app.get('/delete-account', (_req, res) => {
   res.type('html').send(DELETE_ACCOUNT_HTML);
 });
 
+// Accounts: /auth/apple, /auth/google, /me, /me/orders, /me/push-token
+app.use(accountsRouter);
+
 // Convenience redirect if someone hits the root of the middleware domain.
 app.get('/', (_req, res) => res.redirect(302, '/privacy'));
 
@@ -1011,4 +1016,12 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
 });
 
 const PORT = process.env.PORT || 3001;
-app.listen(PORT, () => console.log(`Kamarasan API on :${PORT} (${process.env.ESB_ENV})`));
+migrate()
+  .catch(err => {
+    // Don't take ordering down if the database is unreachable: accounts just fail.
+    console.error('[db] migration failed:', err?.message || err);
+    Sentry.captureException(err, { tags: { context: 'db_migrate' } });
+  })
+  .finally(() => {
+    app.listen(PORT, () => console.log(`Kamarasan API on :${PORT} (${process.env.ESB_ENV}) accounts=${accountsEnabled()}`));
+  });
