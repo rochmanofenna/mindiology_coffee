@@ -164,6 +164,10 @@ function OrderConfirmation({
 // ---------------------------------------------------------------------------
 type OrderMode = 'dineIn' | 'takeAway' | 'delivery';
 
+// Table number is optional. ESB requires a tableName for dine-in orders,
+// so send this when the customer leaves it empty.
+const DEFAULT_TABLE_NAME = 'Dine In';
+
 const ORDER_MODES: { key: OrderMode; label: string; icon: string }[] = [
   { key: 'dineIn', label: 'Dine In', icon: 'restaurant-outline' },
   { key: 'takeAway', label: 'Take Away', icon: 'bag-handle-outline' },
@@ -601,7 +605,7 @@ export default function CartScreen() {
             longitude: orderMode === 'delivery' && deliveryLng ? deliveryLng : (branchData?.longitude ?? 106.716),
             memberID: user?.memberCode || '',
             salesMenus,
-            tableName: orderMode === 'dineIn' ? tableNumber || null : null,
+            tableName: orderMode === 'dineIn' ? (tableNumber.trim() || DEFAULT_TABLE_NAME) : null,
             scheduledAt: null,
             deliveryCourierID: orderMode === 'delivery' ? deliveryCourierID : 0,
             userToken: user?.authkey || '',
@@ -707,7 +711,7 @@ export default function CartScreen() {
           refApp: null,
           userToken: user?.authkey || '',
           paymentPhoneNumber: phone62,
-          tableName: orderMode === 'dineIn' ? tableNumber || null : null,
+          tableName: orderMode === 'dineIn' ? (tableNumber.trim() || DEFAULT_TABLE_NAME) : null,
           tokenID: '',
           authenticationID: '',
           cvn: '',
@@ -891,7 +895,7 @@ export default function CartScreen() {
 
   // Determine if checkout should be disabled
   const hasMissingChoice = cart.some(lineMissingChoice);
-  const checkoutDisabled = cart.length === 0 || !branchOpen || hasMissingChoice || loading || cooldownSeconds > 0 || (!paymentMethod && availablePayments.length > 0) || (orderMode === 'dineIn' && !tableNumber.trim()) || (orderMode === 'delivery' && (!deliveryChecked || !!deliveryError));
+  const checkoutDisabled = cart.length === 0 || !branchOpen || hasMissingChoice || loading || cooldownSeconds > 0 || (!paymentMethod && availablePayments.length > 0) || (orderMode === 'delivery' && (!deliveryChecked || !!deliveryError));
 
   // Main cart view ---------------------------------------------------------
   return (
