@@ -45,7 +45,7 @@ const TIER_TEXT_COLORS: Record<TierKey, string> = {
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { user, logout, deleteAccount } = useAuth();
+  const { user, logout, deleteAccount, serverLinked } = useAuth();
   const { t, lang, setLang } = useLang();
   const { orderHistory, fetchHistory, activeOrders } = useOrder();
   const points = user?.points || 0;
@@ -54,8 +54,8 @@ export default function ProfileScreen() {
 
   // Fetch order history on mount if user is logged in
   useEffect(() => {
-    if (user?.authkey) fetchHistory(user.authkey);
-  }, [user?.authkey]);
+    if (user && (serverLinked || user.authkey)) fetchHistory(user.authkey);
+  }, [user?.authkey, serverLinked]);
 
   const openMaps = (lat: number, lng: number, name: string) => {
     Linking.openURL(`https://maps.google.com/?q=${lat},${lng}`);

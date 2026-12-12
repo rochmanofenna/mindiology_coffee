@@ -1,6 +1,6 @@
 // app/_layout.tsx
 import { useEffect, useRef, useState } from 'react';
-import { AppState, type AppStateStatus } from 'react-native';
+import { AppState, Platform, type AppStateStatus } from 'react-native';
 import { Stack } from 'expo-router';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -39,7 +39,7 @@ if (SENTRY_DSN) {
 SplashScreen.preventAutoHideAsync();
 
 function AppNavigator() {
-  const { user, isLoading, isGuest } = useAuth();
+  const { user, isLoading, isGuest, serverLinked } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
@@ -48,27 +48,27 @@ function AppNavigator() {
     }
   }, [isLoading, user, isGuest]);
 
-  // Register push token when user is logged in
+  // Register the push token with the signed-in server account (needs a session).
   useEffect(() => {
-    if (!user?.phone) return;
+    if (!user || !serverLinked) return;
     registerForPushNotifications().then(token => {
-      if (token) registerPushToken(user.phone, token).catch(() => {});
+      if (token) registerPushToken(token, Platform.OS).catch(() => {});
     }).catch(() => {});
-  }, [user?.phone]);
+  }, [user, serverLinked]);
 
   // Re-register push token when app returns to foreground (tokens can change)
   const appStateRef = useRef<AppStateStatus>(AppState.currentState);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
-      if (appStateRef.current.match(/inactive|background/) && next === 'active' && user?.phone) {
+      if (appStateRef.current.match(/inactive|background/) && next === 'active' && user && serverLinked) {
         registerForPushNotifications().then(token => {
-          if (token) registerPushToken(user.phone, token).catch(() => {});
+          if (token) registerPushToken(token, Platform.OS).catch(() => {});
         }).catch(() => {});
       }
       appStateRef.current = next;
     });
     return () => sub.remove();
-  }, [user?.phone]);
+  }, [user, serverLinked]);
 
   // Prevent flash of home screen while checking auth state
   if (isLoading) return null;

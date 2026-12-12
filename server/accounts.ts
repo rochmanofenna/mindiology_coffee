@@ -245,12 +245,27 @@ export function updateOrderFromEsb(orderId: string, kind: 'payment' | 'order', e
   q.catch(err => Sentry.captureException(err, { tags: { context: 'update_order' } }));
 }
 
+/**
+ * Status for history: ESB's own order status when it has moved past "New";
+ * otherwise worked out from the payment (paid → Received, expired → Cancelled).
+ * Unpaid orders older than an hour never got paid (QRIS expires in minutes).
+ */
+function historyStatus(o: any): string {
+  const pay = String(o.payment_status ?? '').toLowerCase();
+  const st = o.esb_status ? String(o.esb_status) : '';
+  if (['expired', 'failed', 'cancelled', 'canceled', 'declined'].includes(pay)) return 'Cancelled';
+  if (st && st.toLowerCase() !== 'new') return st;
+  if (pay === 'settlement' || (pay === 'closed' && o.payment_date)) return 'Received';
+  if (Date.now() - new Date(o.created_at).getTime() > 3600_000) return 'Cancelled';
+  return 'New';
+}
+
 /** History rows in the same shape as ESB orders, so the app's existing parser reads them. */
 function esbShaped(o: any) {
   return {
     orderID: o.esb_order_id,
     queueNum: o.queue_num ?? '',
-    status: o.esb_status ?? 'New',
+    status: historyStatus(o),
     orderType: o.mode ?? '',
     branchCode: o.branch_code ?? '',
     grandTotal: o.total != null ? Number(o.total) : 0,

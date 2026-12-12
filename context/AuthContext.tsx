@@ -8,7 +8,8 @@ import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Sentry from '@sentry/react-native';
 import { Platform } from 'react-native';
 import { GOOGLE_IOS_CLIENT_ID, GOOGLE_WEB_CLIENT_ID } from '@/constants/config';
-import { checkMembership, lookupMember, revokeAppleToken } from '@/services/api';
+import { checkMembership, lookupMember, revokeAppleToken, authWithApple, authWithGoogle, deleteMe, type ServerAuthResponse } from '@/services/api';
+import { loadSession, getSession, setSession, clearSession } from '@/services/session';
 import {
   cacheGet,
   cacheSet,
@@ -48,6 +49,8 @@ export interface User {
 interface AuthState {
   user: User | null;
   isLoading: boolean;
+  /** True when our server has an account session for this user (order history across devices). */
+  serverLinked: boolean;
   isGuest: boolean;
   login: (phone: string, authkey: string, branch: string, verifiedName?: string) => Promise<void>;
   loginWithApple: () => Promise<void>;
@@ -133,6 +136,26 @@ async function persistUser(user: User) {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [serverLinked, setServerLinked] = useState(false);
+
+  /**
+   * Exchange the Apple/Google identity token for our server's session. Never blocks
+   * or fails sign-in: if the server is down or accounts aren't enabled yet, the user
+   * stays signed in on the device and we try again at the next sign-in.
+   */
+  const linkServerAccount = useCallback(async (exchange: () => Promise<ServerAuthResponse>) => {
+    try {
+      const r = await exchange();
+      if (r?.sessionToken) {
+        await setSession(r.sessionToken);
+        setServerLinked(true);
+      }
+    } catch (err: any) {
+      if (err?.code !== 'ACCOUNTS_DISABLED') {
+        Sentry.captureException(err, { tags: { context: 'server_auth' } });
+      }
+    }
+  }, []);
   const [isGuest, setIsGuest] = useState(false);
 
   // ─── Restore persisted auth state on mount ───
@@ -143,7 +166,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           cacheGet<User>(AUTH_USER_KEY),
           SecureStore.getItemAsync('auth_token'),
           storageGet(GUEST_KEY),
+          loadSession(),
         ]);
+        setServerLinked(!!getSession());
 
         if (cachedUser) {
           // Backward compat: users cached before auth overhaul won't have these fields.
@@ -152,13 +177,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const rawMethod = cachedUser.loginMethod as string | undefined;
           const loginMethod: LoginMethod =
             rawMethod === 'apple' ? 'apple'
+            : rawMethod === 'google' ? 'google'
             : rawMethod === 'guest' ? 'guest'
             : cachedUser.appleUserID ? 'apple'
+            : cachedUser.googleUserID ? 'google'
             : 'legacy';
           const esbLinked = cachedUser.esbLinked ?? (!!token && !!cachedUser.phone);
 
-          if (loginMethod === 'apple' && !esbLinked) {
-            // Apple user without ESB link — restore without authkey
+          if ((loginMethod === 'apple' || loginMethod === 'google') && !esbLinked) {
+            // Apple/Google user without ESB link — restore without authkey
             setUser({ ...cachedUser, loginMethod, esbLinked, authkey: '' });
           } else if (token) {
             // Legacy phone-linked user or linked Apple user — restore with authkey
@@ -169,6 +196,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (guestFlag === 'true' && !cachedUser) {
           setIsGuest(true);
+        }
+
+        // Signed in with Google before server accounts existed: get a fresh ID token
+        // silently and create the server account in the background.
+        if (cachedUser?.googleUserID && !getSession() && googleSignInSupported) {
+          (async () => {
+            try {
+              const res = await googleSignin().GoogleSignin.signInSilently();
+              const idToken = (res as any)?.data?.idToken;
+              if (idToken) await linkServerAccount(() => authWithGoogle(idToken));
+            } catch { /* not signed in to Google any more: wait for next sign-in */ }
+          })();
         }
       } catch (err) {
         Sentry.captureException(err, { tags: { context: 'auth_restore' } });
@@ -306,6 +345,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           storageRemove(GUEST_KEY),
         ]);
       }
+
+      // Server account (order history across devices). Background, never blocks sign-in.
+      if (credential.identityToken) {
+        void linkServerAccount(() => authWithApple(credential.identityToken!, storedName));
+      }
     } catch (err: any) {
       // Don't report user cancellations — those are normal. ERR_REQUEST_UNKNOWN comes
       // from iOS itself (e.g. no Apple ID / iCloud on the device): note it, but not as a crash.
@@ -389,6 +433,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         linkedData?.authkey ? SecureStore.setItemAsync('auth_token', linkedData.authkey) : Promise.resolve(),
         storageRemove(GUEST_KEY),
       ]);
+
+      // Server account (order history across devices). Background, never blocks sign-in.
+      const idToken = res.data.idToken;
+      if (idToken) void linkServerAccount(() => authWithGoogle(idToken));
     } catch (err: any) {
       const cancelled = err?.code === 'ERR_REQUEST_CANCELED'
         || (isErrorWithCode(err) && (err.code === statusCodes.SIGN_IN_CANCELLED || err.code === statusCodes.IN_PROGRESS));
@@ -450,7 +498,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       SecureStore.deleteItemAsync('auth_token'),
       storageRemove(GUEST_KEY),
       cacheClear(CART_KEY),
+      clearSession(),
     ]);
+    setServerLinked(false);
     setUser(null);
     setIsGuest(false);
   }, [user]);
@@ -472,6 +522,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } catch (err) {
           Sentry.captureException(err, { tags: { context: 'apple_revoke' } });
         }
+      }
+    }
+
+    // Server account: delete the user and their saved orders. If this fails, stop
+    // here so the person can try again (the account must really be deleted).
+    if (getSession()) {
+      try {
+        await deleteMe();
+      } catch (err: any) {
+        if (err?.status !== 401) throw err; // 401 = already gone
       }
     }
 
@@ -499,7 +559,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Clear Apple-specific keys if applicable
       appleUserID ? SecureStore.deleteItemAsync(appleEsbLinkKey(appleUserID)) : Promise.resolve(),
       appleUserID ? SecureStore.deleteItemAsync(appleIdentityKey(appleUserID)) : Promise.resolve(),
+      clearSession(),
     ]);
+    setServerLinked(false);
     setUser(null);
     setIsGuest(false);
   }, [user]);
@@ -529,7 +591,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider
       value={{
-        user, isLoading, isGuest,
+        user, isLoading, isGuest, serverLinked,
         login, loginWithApple, loginWithGoogle, linkESBAccount, setApplePhoneLocal,
         logout, setGuest: setGuestMode, updateName, deleteAccount,
       }}
