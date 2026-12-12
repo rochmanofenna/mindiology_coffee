@@ -5,14 +5,21 @@ import { Pool } from 'pg';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
-export const pool: Pool | null = DATABASE_URL
-  ? new Pool({
-      connectionString: DATABASE_URL,
-      // Railway's private network URL needs no TLS; its public proxy URL does.
-      ssl: /sslmode=require|proxy\.rlwy\.net/.test(DATABASE_URL) ? { rejectUnauthorized: false } : undefined,
-      max: 5,
-    })
-  : null;
+// TLS for every remote database (Supabase, Railway's public proxy); none for
+// localhost or Railway's private network. sslmode is stripped from the URL
+// because pg lets it override the `ssl` option below, which would make it
+// reject Supabase's own certificate authority.
+function poolConfig(url: string) {
+  const local = /@(localhost|127\.0\.0\.1|[^/@:]+\.railway\.internal)[:/]/.test(url);
+  const connectionString = url.replace(/([?&])sslmode=[^&]*&?/, '$1').replace(/[?&]$/, '');
+  return {
+    connectionString,
+    ssl: local ? undefined : { rejectUnauthorized: false },
+    max: 5,
+  };
+}
+
+export const pool: Pool | null = DATABASE_URL ? new Pool(poolConfig(DATABASE_URL)) : null;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
