@@ -100,6 +100,13 @@ function AppNavigator() {
           }}
         />
         <Stack.Screen
+          name="link-membership"
+          options={{
+            presentation: 'modal',
+            animation: 'slide_from_bottom',
+          }}
+        />
+        <Stack.Screen
           name="menu"
           options={{
             animation: 'slide_from_bottom',

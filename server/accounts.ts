@@ -161,6 +161,8 @@ const publicUser = (u: UserRow) => ({
 async function upsertUser(provider: Provider, sub: string, email: string | null, emailVerified: boolean, name: string | null): Promise<UserRow> {
   const col = subColumn(provider);
   const db = pool!;
+  // Only keep emails the provider has verified: they're what accounts get linked by.
+  if (!emailVerified) email = null;
   const existing = await db.query<UserRow>(`SELECT * FROM users WHERE ${col} = $1`, [sub]);
   if (existing.rows[0]) {
     const r = await db.query<UserRow>(
@@ -368,3 +370,97 @@ export const savePushToken = handle(async (req, res) => {
 });
 accountsRouter.post('/me/push-token', requireUser, savePushToken);
 export { requireUser };
+
+// ─── ESB Loop membership linking (optional) ───
+// The customer proves their phone number with ESB's WhatsApp check: we ask ESB for
+// a code, the app opens WhatsApp with a pre-filled message, the customer sends it,
+// and ESB marks the code VERIFIED with the sender's phone number. Only then do we
+// look up their ESB membership and save it on the account.
+const ESB_AUTH_BASE = 'https://eso-api.esb.co.id';
+const ESB_TIMEOUT = 30_000;
+
+async function esbAuthPost(path: string, body: unknown, branch?: string) {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${process.env.ESB_STATIC_TOKEN}`,
+    'Data-Company': process.env.ESB_COMPANY_CODE || '',
+  };
+  if (branch) headers['Data-Branch'] = branch;
+  const r = await fetch(`${ESB_AUTH_BASE}${path}`, {
+    method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(ESB_TIMEOUT),
+  });
+  const data: any = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(data?.message || `ESB ${r.status}`), { status: r.status });
+  return data?.data ?? data;
+}
+
+/** "08123…", "+628123…", "8123…" → "628123…" */
+const normalizePhone = (raw: string) => {
+  const p = String(raw || '').replace(/[^\d+]/g, '');
+  if (p.startsWith('+62')) return p.slice(1);
+  if (p.startsWith('62')) return p;
+  if (p.startsWith('0')) return `62${p.slice(1)}`;
+  return p ? `62${p}` : '';
+};
+
+// Codes we handed out, per user, so a code can only link the account that asked for it.
+const pendingLinks = new Map<string, { otp: string; expires: number }>();
+const BRANCH_RE = /^[A-Za-z0-9]{1,10}$/;
+
+// POST /me/membership/start { branch }  → { url, expiresAt }
+accountsRouter.post('/me/membership/start', requireUser, handle(async (req, res) => {
+  const branch = BRANCH_RE.test(String(req.body?.branch || '')) ? String(req.body.branch) : undefined;
+  const d = await esbAuthPost('/customer/whatsapp/generate-otp', {
+    requestText: 'Hai! Saya ingin menghubungkan akun Mindiology saya dengan kode verifikasi:',
+    responseText: 'Verifikasi berhasil! Silakan kembali ke aplikasi Mindiology.',
+    redirectUrl: 'kamarasan://',
+  }, branch);
+  if (!d?.otp || !d?.otpMessageUrl) throw new Error('ESB did not return a verification code');
+  pendingLinks.set(req.userId!, { otp: String(d.otp), expires: Date.now() + 10 * 60_000 });
+  res.json({ url: d.otpMessageUrl, expiresAt: d.expiresAt ?? null });
+}));
+
+// POST /me/membership/verify { branch }  → { status: PENDING | EXPIRED | VERIFIED, ... }
+accountsRouter.post('/me/membership/verify', requireUser, handle(async (req, res) => {
+  const pending = pendingLinks.get(req.userId!);
+  if (!pending || pending.expires < Date.now()) {
+    pendingLinks.delete(req.userId!);
+    res.json({ status: 'EXPIRED' });
+    return;
+  }
+  const d = await esbAuthPost('/customer/whatsapp/get-status-otp', { otp: pending.otp, appID: 'esoqs' });
+  const status = String(d?.status || 'PENDING').toUpperCase();
+  if (status === 'EXPIRED') { pendingLinks.delete(req.userId!); res.json({ status: 'EXPIRED' }); return; }
+  if (status !== 'VERIFIED') { res.json({ status: 'PENDING' }); return; }
+
+  pendingLinks.delete(req.userId!);
+  const phone = normalizePhone(d.verifiedPhoneNumber);
+  if (!phone) { res.json({ status: 'EXPIRED' }); return; }
+  const branch = BRANCH_RE.test(String(req.body?.branch || '')) ? String(req.body.branch) : undefined;
+
+  // Is this phone an ESB member? (No member yet → we still save the verified phone.)
+  let memberCode: string | null = null;
+  let fullName: string | null = null;
+  try {
+    const st = await esbAuthPost('/qsv1/membership/check-member-status', { phoneNumber: phone, countryCode: '+62' }, branch);
+    if (String(st?.status).toUpperCase() === 'REGISTERED') {
+      const m = await esbAuthPost('/qsv1/membership', { key: phone }, branch);
+      memberCode = m?.memberID ? String(m.memberID) : null;
+      fullName = m?.fullName ? String(m.fullName) : null;
+    }
+  } catch (err) {
+    Sentry.captureException(err, { tags: { context: 'membership_lookup' } });
+  }
+
+  await pool!.query(
+    `UPDATE users SET phone = $2, esb_member_code = $3, name = COALESCE(name, $4), updated_at = now() WHERE id = $1`,
+    [req.userId, phone, memberCode, fullName],
+  );
+  res.json({ status: 'VERIFIED', phone, memberCode, name: fullName, authkey: d.authkey || '' });
+}));
+
+// DELETE /me/membership — unlink (keeps the account and its orders)
+accountsRouter.delete('/me/membership', requireUser, handle(async (req, res) => {
+  await pool!.query(`UPDATE users SET phone = NULL, esb_member_code = NULL, updated_at = now() WHERE id = $1`, [req.userId]);
+  res.json({ unlinked: true });
+}));

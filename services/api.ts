@@ -463,6 +463,17 @@ export const getMe = (): Promise<{ user: ServerUser }> => api('/me');
 
 export const deleteMe = () => api('/me', { method: 'DELETE' });
 
+// ESB Loop membership linking (verified with ESB's WhatsApp check)
+export const startMembershipLink = (branch: string): Promise<{ url: string; expiresAt: string | null }> =>
+  api('/me/membership/start', { body: { branch } });
+
+export interface MembershipVerifyResult {
+  status: 'PENDING' | 'EXPIRED' | 'VERIFIED';
+  phone?: string; memberCode?: string | null; name?: string | null; authkey?: string;
+}
+export const verifyMembershipLink = (branch: string): Promise<MembershipVerifyResult> =>
+  api('/me/membership/verify', { body: { branch } });
+
 /** Order history saved by our server, newest first. Pass nextBefore to get the next page. */
 export const getMyOrders = (before?: string): Promise<{ data: any[]; nextBefore: string | null }> =>
   api(`/me/orders${before ? `?before=${encodeURIComponent(before)}` : ''}`);

@@ -57,6 +57,8 @@ interface AuthState {
   /** Android only. Rejects with code 'ERR_REQUEST_CANCELED' if the user backs out. */
   loginWithGoogle: () => Promise<void>;
   linkESBAccount: (phone: string, authkey: string, branch: string) => Promise<void>;
+  /** Save a membership verified by our server (phone + ESB member code) on the signed-in user. */
+  applyMembership: (m: { phone: string; memberCode: string | null; name?: string | null; authkey?: string }) => Promise<void>;
   /**
    * Set a phone number on the current user locally, without contacting ESB.
    * Used for Apple Sign In users to provide a contact number at checkout.
@@ -143,12 +145,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * or fails sign-in: if the server is down or accounts aren't enabled yet, the user
    * stays signed in on the device and we try again at the next sign-in.
    */
+  const [serverMembership, setServerMembership] = useState<{ phone: string; memberCode: string } | null>(null);
   const linkServerAccount = useCallback(async (exchange: () => Promise<ServerAuthResponse>) => {
     try {
       const r = await exchange();
       if (r?.sessionToken) {
         await setSession(r.sessionToken);
         setServerLinked(true);
+        // Membership linked on another device: bring it to this one.
+        if (r.user?.esbMemberCode) {
+          setServerMembership({ phone: r.user.phone || '', memberCode: r.user.esbMemberCode });
+        }
       }
     } catch (err: any) {
       if (err?.code !== 'ACCOUNTS_DISABLED') {
@@ -184,9 +191,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             : 'legacy';
           const esbLinked = cachedUser.esbLinked ?? (!!token && !!cachedUser.phone);
 
-          if ((loginMethod === 'apple' || loginMethod === 'google') && !esbLinked) {
-            // Apple/Google user without ESB link — restore without authkey
-            setUser({ ...cachedUser, loginMethod, esbLinked, authkey: '' });
+          if (loginMethod === 'apple' || loginMethod === 'google') {
+            // Apple/Google user: always restore. The ESB token is only there if they
+            // linked a membership through ESB's WhatsApp check on this device.
+            setUser({ ...cachedUser, loginMethod, esbLinked, authkey: token || '' });
           } else if (token) {
             // Legacy phone-linked user or linked Apple user — restore with authkey
             setUser({ ...cachedUser, loginMethod, esbLinked: true, authkey: token });
@@ -216,6 +224,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     })();
   }, []);
+
+  useEffect(() => {
+    if (!serverMembership || !user || user.memberCode) return;
+    const next: User = { ...user, phone: serverMembership.phone || user.phone, memberCode: serverMembership.memberCode, esbLinked: true };
+    setUser(next);
+    persistUser(next).catch(() => {});
+    setServerMembership(null);
+  }, [serverMembership, user]);
 
   // ─── Phone-based login (legacy; kept for linkESBAccount() to reuse) ───
   const login = useCallback(async (phone: string, authkey: string, branch: string, verifiedName?: string) => {
@@ -487,6 +503,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [user]);
 
+  // ─── Membership verified by our server ───
+  const applyMembership = useCallback(async (m: { phone: string; memberCode: string | null; name?: string | null; authkey?: string }) => {
+    if (!user) return;
+    const next: User = {
+      ...user,
+      phone: m.phone,
+      memberCode: m.memberCode || '',
+      name: m.name || user.name,
+      authkey: m.authkey || user.authkey,
+      esbLinked: !!m.memberCode,
+    };
+    setUser(next);
+    await Promise.all([
+      persistUser(next),
+      m.authkey ? SecureStore.setItemAsync('auth_token', m.authkey) : Promise.resolve(),
+    ]);
+  }, [user]);
+
   // ─── Logout ───
   const logout = useCallback(async () => {
     if (user?.loginMethod === 'google' && googleSignInSupported) {
@@ -592,7 +626,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         user, isLoading, isGuest, serverLinked,
-        login, loginWithApple, loginWithGoogle, linkESBAccount, setApplePhoneLocal,
+        login, loginWithApple, loginWithGoogle, linkESBAccount, applyMembership, setApplePhoneLocal,
         logout, setGuest: setGuestMode, updateName, deleteAccount,
       }}
     >
