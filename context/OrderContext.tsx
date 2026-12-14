@@ -116,6 +116,7 @@ const ESB_ORDER_STATUS_MAP: Record<string, OrderStatus> = {
   'diproses': 'processing',
   'ready': 'ready',
   'siap': 'ready',
+  'served': 'completed',
   'siap_diambil': 'ready',
   'completed': 'completed',
   'complete': 'completed',
@@ -178,7 +179,7 @@ function extractStatus(result: any): OrderStatus | null {
   if (mapped === 'waiting_payment' && normalized === 'new') {
     const paymentStatus = String(result?.salesPayment?.paymentStatus ?? '').toLowerCase();
     const paymentDate = result?.salesPayment?.paymentDate;
-    if (paymentStatus === 'closed' && paymentDate) {
+    if (['closed', 'settlement', 'paid', 'success'].includes(paymentStatus) && paymentDate) {
       return 'received';
     }
     return 'waiting_payment';
