@@ -198,6 +198,20 @@ app.get('/api/menu/detail', async (req, res) => {
 // 3. ORDER FLOW
 // ═══════════════════════════════════════
 
+// POS Lite outlets reject orders that carry a member ID: the tablet's
+// "Push To POS" fails with "Membership not found" (seen in the Emerald tablet
+// log, 12 Dec 2026), so the order never becomes a POS bill. Until ESB fixes
+// the member lookup on POS Lite, send these outlets' orders without a member.
+// Applied to calculate-total too, so the total matches the saved order.
+const NO_MEMBER_BRANCHES = new Set(
+  (process.env.NO_MEMBER_BRANCHES ?? 'MCE,MCFP').split(',').map(b => b.trim().toUpperCase()).filter(Boolean),
+);
+function withoutMember(branch: string, orderData: any) {
+  if (!NO_MEMBER_BRANCHES.has(String(branch).toUpperCase()) || !orderData?.memberID) return orderData;
+  console.log(`[order] ${branch}: memberID removed (POS Lite membership workaround)`);
+  return { ...orderData, memberID: '', memberVoucher: null, memberBenefit: null };
+}
+
 // POST /api/order/check-items
 // Call BEFORE calculate-total to verify POS is online
 app.post('/api/order/check-items', async (req, res) => {
@@ -216,8 +230,9 @@ app.post('/api/order/check-items', async (req, res) => {
 // POST /api/order/calculate
 app.post('/api/order/calculate', async (req, res) => {
   try {
-    const { branch, ...orderData } = req.body;
+    const { branch, ...rawOrder } = req.body;
     validate(branch, PATTERNS.branch, 'branch');
+    const orderData = withoutMember(branch, rawOrder);
     const data = await esb('/qsv1/order/calculate-total', { method: 'POST', branch, body: orderData });
     res.json(data);
   } catch (err: any) {
@@ -231,8 +246,9 @@ app.post('/api/order/calculate', async (req, res) => {
 app.post('/api/order', optionalUser, async (req: AuthedRequest, res) => {
   try {
     // clientSummary (item names/prices for order history) is ours, not ESB's.
-    const { branch, clientSummary, ...orderData } = req.body;
+    const { branch, clientSummary, ...rawOrder } = req.body;
     validate(branch, PATTERNS.branch, 'branch');
+    const orderData = withoutMember(branch, rawOrder);
     console.log(`[order] Submitting to ESB for branch ${branch}`);
     const data = await esb('/qsv1/order', { method: 'POST', branch, body: orderData });
     console.log(`[order] ESB response: orderID=${data?.orderID || data?.data?.orderID || 'unknown'}`);
@@ -253,8 +269,9 @@ app.post('/api/order', optionalUser, async (req: AuthedRequest, res) => {
 // customer here, it just registers the order and returns the handoff QR.
 app.post('/api/order/qr-data', optionalUser, async (req: AuthedRequest, res) => {
   try {
-    const { branch, clientSummary, ...orderData } = req.body;
+    const { branch, clientSummary, ...rawOrder } = req.body;
     validate(branch, PATTERNS.branch, 'branch');
+    const orderData = withoutMember(branch, rawOrder);
     console.log(`[order-qr] Submitting cashier QR order to ESB for branch ${branch}`);
     const data = await esb('/qsv1/order/qrData', { method: 'POST', branch, body: orderData });
     console.log(`[order-qr] ESB response: orderID=${data?.orderID || data?.data?.orderID || 'unknown'}`);
