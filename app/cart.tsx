@@ -1091,7 +1091,7 @@ export default function CartScreen() {
               <View style={styles.deliverySuccessRow}>
                 <Ionicons name="checkmark-circle" size={16} color={Colors.green} />
                 <Text style={styles.deliverySuccessText}>
-                  {t('cart.deliveryFee')}: Rp {deliveryFee.toLocaleString('id-ID')}
+                  {t('cart.deliveryFee')}: Rp {Math.round(deliveryFee).toLocaleString('id-ID')}
                 </Text>
               </View>
             )}

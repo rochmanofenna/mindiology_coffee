@@ -94,11 +94,11 @@ export default function PaymentStatusScreen() {
   const cashierQrDataRef = useRef<string>(consumePendingCashierQr() || '');
   const cashierQrData = cashierQrDataRef.current;
 
-  const fmtRp = (n: number) => `Rp ${n.toLocaleString('id-ID')}`;
+  const fmtRp = (n: number) => `Rp ${Math.round(n).toLocaleString('id-ID')}`;
   const displayAmount = payData?.paymentTotal
     ? fmtRp(payData.paymentTotal)
     : total
-      ? `Rp ${(Number(total) * 1000).toLocaleString('id-ID')}`
+      ? `Rp ${Math.round(Number(total) * 1000).toLocaleString('id-ID')}`
       : '';
 
   const formatTime = (s: number) => {

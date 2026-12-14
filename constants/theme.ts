@@ -75,9 +75,11 @@ export const Shadow = {
   action: { shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.12, shadowRadius: 16, elevation: 4 },
 } as const;
 
-// Format price: 30 → "Rp 30.000"
+// Format price: 30 → "Rp 30.000". Rounded to whole rupiah: ESB can return
+// fractional taxes (service charge 2512.5 showed as "Rp 2.512,5").
+// Display only; amounts sent to ESB are never formatted.
 export function fmtPrice(price: number): string {
-  return `Rp ${(price * 1000).toLocaleString('id-ID')}`;
+  return `Rp ${Math.round(price * 1000).toLocaleString('id-ID')}`;
 }
 
 /** @deprecated Use fmtPrice instead — identical behavior */
