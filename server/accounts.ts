@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import * as Sentry from '@sentry/node';
 import { pool, accountsEnabled } from './db';
+import { timedRank } from './orderTiming';
 
 // ─── Config ───
 const SESSION_SECRET = process.env.SESSION_SECRET || '';
@@ -256,8 +257,16 @@ function historyStatus(o: any): string {
   const pay = String(o.payment_status ?? '').toLowerCase();
   const st = o.esb_status ? String(o.esb_status) : '';
   if (['expired', 'failed', 'cancelled', 'canceled', 'declined'].includes(pay)) return 'Cancelled';
+  const paid = ['settlement', 'closed', 'paid', 'success'].includes(pay) && o.payment_date;
+  if (paid) {
+    // Same timer as live tracking (orderTiming.ts), so old orders end up Completed
+    // even if nobody kept the app open while they were made.
+    const rank = timedRank(o.payment_date);
+    if (rank >= 3 || /^(completed?|done|served|selesai)$/i.test(st)) return 'Completed';
+    if (rank === 2 || /^(ready|siap)/i.test(st)) return 'Ready';
+    return 'Order Confirmed';
+  }
   if (st && st.toLowerCase() !== 'new') return st;
-  if (pay === 'settlement' || (pay === 'closed' && o.payment_date)) return 'Received';
   if (Date.now() - new Date(o.created_at).getTime() > 3600_000) return 'Cancelled';
   return 'New';
 }

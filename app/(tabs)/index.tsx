@@ -25,7 +25,7 @@ import { useLang, type StringKey } from '@/i18n';
 const LIVE_STATUS: Partial<Record<OrderStatus, { label: StringKey; step: number }>> = {
   waiting_payment: { label: 'live.waitingPayment', step: 0 },
   received: { label: 'live.received', step: 1 },
-  processing: { label: 'live.processing', step: 2 },
+  processing: { label: 'live.received', step: 1 }, // no "preparing" step any more (orderTiming.ts)
   ready: { label: 'live.ready', step: 3 },
 };
 

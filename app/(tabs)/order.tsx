@@ -86,19 +86,20 @@ type StepIcon =
   | typeof StepBell
   | typeof StepStar;
 
+// Two steps only: no outlet's POS reports progress (POS Lite just prints the
+// receipt), so the server moves a paid order to Ready by timer and to Completed
+// (history) later. See server/orderTiming.ts.
 const STEPS: { label: StringKey; doneIcon: StepIcon; currentIcon: StepIcon; futureIcon: StepIcon }[] = [
   { label: 'status.received', doneIcon: StepCheckmark, currentIcon: StepClock, futureIcon: StepClock },
-  { label: 'status.processing', doneIcon: StepCheckmark, currentIcon: StepFlame, futureIcon: StepFlame },
   { label: 'status.readyPickup', doneIcon: StepCheckmark, currentIcon: StepBell,  futureIcon: StepBell  },
-  { label: 'status.completed', doneIcon: StepStar,      currentIcon: StepStar,  futureIcon: StepStar  },
 ];
 
 const STATUS_TO_STEP: Record<OrderStatus, number> = {
   waiting_payment: -1, // pre-stepper — banner shown instead, stepper dimmed
   received: 0,
-  processing: 1,
-  ready: 2,
-  completed: 3,
+  processing: 0,
+  ready: 1,
+  completed: 2, // past the last step: everything shows as done
   cancelled: -2, // muted overlay, no stepper progress
 };
 
@@ -239,10 +240,7 @@ function StatusStepper({ status, dim = false }: { status: OrderStatus; dim?: boo
               ) : (
                 <View style={styles.stepCircleFuture}>
                   {/* Show a ghosted glyph inside pending circles — subtle premium touch */}
-                  {idx === 0 && <StepClock size={9} color={Dark.textMuted} strokeWidth={1.3} />}
-                  {idx === 1 && <StepFlame size={9} color={Dark.textMuted} strokeWidth={1.3} />}
-                  {idx === 2 && <StepBell size={9} color={Dark.textMuted} strokeWidth={1.3} />}
-                  {idx === 3 && <StepStar size={9} color={Dark.textMuted} strokeWidth={1.3} />}
+                  <step.futureIcon size={9} color={Dark.textMuted} strokeWidth={1.3} />
                 </View>
               )}
 

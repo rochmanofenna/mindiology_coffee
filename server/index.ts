@@ -14,6 +14,7 @@ import rateLimit from 'express-rate-limit';
 import crypto from 'node:crypto';
 import { migrate, accountsEnabled } from './db';
 import { accountsRouter, optionalUser, requireUser, savePushToken, recordOrder, updateOrderFromEsb, pushTokensForOrder, type AuthedRequest } from './accounts';
+import { withTimedStatus } from './orderTiming';
 
 const app = express();
 
@@ -286,36 +287,12 @@ app.post('/api/order/qr-data', optionalUser, async (req: AuthedRequest, res) => 
   }
 });
 
-// ESB keeps an order at status "New" even after it's paid and in the POS
-// (MBLAMCENGEUNX, 14 Dec 2026: status New, payment "settlement", bill printed).
-// The progress is only on the items (salesMenus[].statusName, e.g. "Preparing").
-// Apps up to 1.0.1 read "New" as "Waiting for Payment" unless payment is
-// "closed", so for a paid "New" order report the items' progress instead
-// (the least advanced item), or "Order Confirmed" when items have none.
-// The original value is kept in esbStatus.
-const ITEM_PROGRESS: Record<string, [number, string]> = {
-  preparing: [2, 'Preparing'], processing: [2, 'Preparing'], diproses: [2, 'Preparing'], cooking: [2, 'Preparing'],
-  ready: [3, 'Ready'], siap: [3, 'Ready'],
-  served: [4, 'Completed'], done: [4, 'Completed'], completed: [4, 'Completed'], selesai: [4, 'Completed'],
-};
-function withProgressStatus(order: any) {
-  if (!order || String(order.status ?? '').toLowerCase() !== 'new') return order;
-  const pay = order.salesPayment ?? {};
-  const paid = ['settlement', 'closed', 'paid', 'success'].includes(String(pay.paymentStatus ?? '').toLowerCase()) && !!pay.paymentDate;
-  if (!paid) return order;
-  const steps = (order.salesMenus ?? [])
-    .map((m: any) => ITEM_PROGRESS[String(m?.statusName ?? '').toLowerCase().trim()])
-    .filter(Boolean) as [number, string][];
-  const least = steps.length ? steps.reduce((a, b) => (b[0] < a[0] ? b : a)) : null;
-  return { ...order, esbStatus: order.status, status: least ? least[1] : 'Order Confirmed' };
-}
-
 // GET /api/order/:orderId?branch=MIND1
 app.get('/api/order/:orderId', async (req, res) => {
   try {
     const orderId = validate(req.params.orderId, PATTERNS.orderId, 'orderId');
     const branch = validate(req.query.branch, PATTERNS.branch, 'branch');
-    const data = withProgressStatus(await esb(`/qsv1/order/${orderId}`, { branch }));
+    const data = withTimedStatus(await esb(`/qsv1/order/${orderId}`, { branch }));
     updateOrderFromEsb(orderId, 'order', data);
     res.json(data);
   } catch (err: any) {
