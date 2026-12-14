@@ -25,16 +25,25 @@ export default function MenuScreen() {
   // One long list: every ESB category is a section, in menu order (parent groups flattened away).
   const sections = useMemo(() => {
     const seen = new Set<string>();
-    const out: { key: string; title: string; items: typeof allItems }[] = [];
+    const out: { key: string; title: string; group: string; groupSize: number; items: typeof allItems }[] = [];
     for (const g of tabGroups) {
       for (const k of g.categories) {
         const c = menu[k];
         if (!c?.items?.length || seen.has(k)) continue;
         seen.add(k);
-        out.push({ key: k, title: titleCase(c.label), items: c.items });
+        out.push({ key: k, title: titleCase(c.label), group: titleCase(g.label), groupSize: g.categories.length, items: c.items });
       }
     }
-    return out;
+    // The POS can have several categories with the same name (e.g. three "Additional").
+    // Tell them apart by their parent group so the chips aren't ambiguous.
+    const count: Record<string, number> = {};
+    for (const s of out) count[s.title] = (count[s.title] ?? 0) + 1;
+    return out.map(({ group, groupSize, ...s }) => ({
+      ...s,
+      title: count[s.title] > 1 && group.toLowerCase() !== s.title.toLowerCase()
+        ? (groupSize === 1 ? group : `${s.title} · ${group}`)
+        : s.title,
+    }));
   }, [tabGroups, menu]);
 
   // Section positions (y within the list) and chip positions (x within the chip row)

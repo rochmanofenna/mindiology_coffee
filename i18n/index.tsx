@@ -33,7 +33,10 @@ export function getLang(): Lang {
 /** Translate outside React. `vars` fills {placeholders}. */
 export function tr(key: StringKey, vars?: Record<string, string | number>): string {
   const table = strings[currentLang] ?? strings.id;
-  let s: string = table[key] ?? strings.id[key] ?? key;
+  // Singular form: when n === 1 and a `<key>.one` string exists, use it.
+  const oneKey = `${key}.one` as StringKey;
+  const k = vars?.n === 1 && (table as Record<string, string>)[oneKey] ? oneKey : key;
+  let s: string = table[k] ?? strings.id[k] ?? key;
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
   return s;
 }
