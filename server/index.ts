@@ -198,6 +198,22 @@ app.get('/api/menu/detail', async (req, res) => {
 // 3. ORDER FLOW
 // ═══════════════════════════════════════
 
+// Make app orders look like ESB's own orders, which the POS Lite tablet saves fine.
+// Our orders failed Push To POS with 404 "Membership not found" (Emerald, 12 and
+// 14 Dec 2026). The differences from ESB's own printed order (MBLAMCEFHJNHI):
+// - memberID: we sent "" when there's no member; ESB's own order has null, so an
+//   empty string is probably looked up as a member ID.
+// - phoneNumber: we sent 62xxxxxxxx; ESB's own order has 0xxxxxxxx.
+function asEsbOrder(orderData: any) {
+  if (!orderData || typeof orderData !== 'object') return orderData;
+  const out = { ...orderData };
+  if ('memberID' in out && !out.memberID) out.memberID = null;
+  if (typeof out.phoneNumber === 'string' && /^62\d{8,}$/.test(out.phoneNumber)) {
+    out.phoneNumber = '0' + out.phoneNumber.slice(2);
+  }
+  return out;
+}
+
 // POST /api/order/check-items
 // Call BEFORE calculate-total to verify POS is online
 app.post('/api/order/check-items', async (req, res) => {
@@ -216,8 +232,9 @@ app.post('/api/order/check-items', async (req, res) => {
 // POST /api/order/calculate
 app.post('/api/order/calculate', async (req, res) => {
   try {
-    const { branch, ...orderData } = req.body;
+    const { branch, ...rawOrder } = req.body;
     validate(branch, PATTERNS.branch, 'branch');
+    const orderData = asEsbOrder(rawOrder);
     const data = await esb('/qsv1/order/calculate-total', { method: 'POST', branch, body: orderData });
     res.json(data);
   } catch (err: any) {
@@ -231,8 +248,9 @@ app.post('/api/order/calculate', async (req, res) => {
 app.post('/api/order', optionalUser, async (req: AuthedRequest, res) => {
   try {
     // clientSummary (item names/prices for order history) is ours, not ESB's.
-    const { branch, clientSummary, ...orderData } = req.body;
+    const { branch, clientSummary, ...rawOrder } = req.body;
     validate(branch, PATTERNS.branch, 'branch');
+    const orderData = asEsbOrder(rawOrder);
     console.log(`[order] Submitting to ESB for branch ${branch}`);
     const data = await esb('/qsv1/order', { method: 'POST', branch, body: orderData });
     console.log(`[order] ESB response: orderID=${data?.orderID || data?.data?.orderID || 'unknown'}`);
@@ -253,8 +271,9 @@ app.post('/api/order', optionalUser, async (req: AuthedRequest, res) => {
 // customer here, it just registers the order and returns the handoff QR.
 app.post('/api/order/qr-data', optionalUser, async (req: AuthedRequest, res) => {
   try {
-    const { branch, clientSummary, ...orderData } = req.body;
+    const { branch, clientSummary, ...rawOrder } = req.body;
     validate(branch, PATTERNS.branch, 'branch');
+    const orderData = asEsbOrder(rawOrder);
     console.log(`[order-qr] Submitting cashier QR order to ESB for branch ${branch}`);
     const data = await esb('/qsv1/order/qrData', { method: 'POST', branch, body: orderData });
     console.log(`[order-qr] ESB response: orderID=${data?.orderID || data?.data?.orderID || 'unknown'}`);
