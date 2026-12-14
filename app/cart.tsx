@@ -405,6 +405,31 @@ export default function CartScreen() {
     return () => { cancelled = true; clearTimeout(t); };
   }, [cart, orderMode, currentBranchCode, branchData?.orderModes, appliedVoucher?.code]);
 
+  // Is ESB able to reach this outlet's POS? ESB refuses every app order (any
+  // payment method) with "Failed to connect to outlet" when it can't — check up
+  // front so the customer sees why instead of an error after tapping Pesan.
+  const [outletOffline, setOutletOffline] = useState(false);
+  useEffect(() => {
+    setOutletOffline(false);
+    if (!CONFIG.REAL_ORDERS_ENABLED || cart.length === 0 || !currentBranchCode || !branchOpen) return;
+    const vp = branchData?.orderModes?.find(m => m.type === orderMode)?.visitPurposeID;
+    if (!vp) return;
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      try {
+        await checkItems(currentBranchCode, cart.map((item, idx) => ({
+          ID: idx + 1, menuID: item.menuID, qty: item.qty,
+          extras: item.selectedExtras.map(e => ({ menuExtraID: e.id, qty: 1 })),
+          packages: (item.selectedPackages ?? []).map((p, pi) => ({ ID: pi + 1, menuID: p.id, menuGroupID: p.groupId, qty: 1 })),
+          notes: '', promotionDetailID: 0, promotionVoucherCode: null, rewardType: 'voucher',
+        })), vp);
+      } catch (err: any) {
+        if (!cancelled && /failed to connect to outlet/i.test(err?.message || '')) setOutletOffline(true);
+      }
+    }, 500);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [cart, orderMode, currentBranchCode, branchOpen, branchData?.orderModes]);
+
   const rupiahRound = (k: number) => Math.round(k * 1000) / 1000;
   const estSvcRate = orderMode === 'dineIn' ? serviceRate : 0; // ESB charges service on dine-in only
   const tax = quote ? quote.pb1 : rupiahRound(subtotal * taxRate);
@@ -841,7 +866,12 @@ export default function CartScreen() {
         refreshMenu().catch(() => {});
         Alert.alert(t('cart.orderFailed'), t('cart.itemUnavailable'), [{ text: t('common.ok') }]);
       } else {
-        Alert.alert(t('cart.orderFailed'), msg || t('cart.genericError'), [{ text: t('common.ok') }]);
+        if (/failed to connect to outlet/i.test(msg || '')) {
+          // ESB can't reach this outlet's POS (online ordering not connected / POS offline)
+          Alert.alert(t('cart.outletOfflineTitle'), t('cart.outletOfflineBody'), [{ text: t('common.ok') }]);
+        } else {
+          Alert.alert(t('cart.orderFailed'), msg || t('cart.genericError'), [{ text: t('common.ok') }]);
+        }
       }
     } finally {
       checkoutLockRef.current = false;
@@ -916,7 +946,7 @@ export default function CartScreen() {
   // Determine if checkout should be disabled
   const hasMissingChoice = cart.some(lineMissingChoice);
   const hasSoldOut = cart.some(lineSoldOut);
-  const checkoutDisabled = cart.length === 0 || !branchOpen || hasSoldOut || hasMissingChoice || loading || cooldownSeconds > 0 || (!paymentMethod && availablePayments.length > 0) || (orderMode === 'delivery' && (!deliveryChecked || !!deliveryError));
+  const checkoutDisabled = cart.length === 0 || !branchOpen || outletOffline || hasSoldOut || hasMissingChoice || loading || cooldownSeconds > 0 || (!paymentMethod && availablePayments.length > 0) || (orderMode === 'delivery' && (!deliveryChecked || !!deliveryError));
 
   // Main cart view ---------------------------------------------------------
   return (
@@ -941,6 +971,16 @@ export default function CartScreen() {
             <Text style={styles.clearText}>{t('cart.clearAll')}</Text>
           </TouchableOpacity>
         </View>
+
+        {/* ---- Outlet not reachable for online orders ---- */}
+        {branchOpen && outletOffline && (
+          <View style={styles.closedBanner}>
+            <Ionicons name="cloud-offline-outline" size={18} color={Colors.greenDeep} />
+            <Text style={styles.closedBannerText}>
+              {t('cart.outletOfflineBody')}
+            </Text>
+          </View>
+        )}
 
         {/* ---- Branch closed notice ---- */}
         {!branchOpen && (
@@ -1161,7 +1201,7 @@ export default function CartScreen() {
           {/* PB1 Tax */}
           <View style={styles.breakdownRow}>
             <Text style={styles.breakdownLabel}>
-              {branchData?.taxName || 'PB1'} ({pctLabel(tax, taxRate)})
+              {branchData?.taxName || 'PB1'} ({Math.round(taxRate * 1000) / 10}%)
             </Text>
             <Text style={styles.breakdownValue}>{fmtPrice(tax)}</Text>
           </View>
@@ -1285,7 +1325,7 @@ export default function CartScreen() {
             ]}
           >
             <Text style={styles.checkoutBtnText}>
-              {!branchOpen ? t('cart.branchClosed') : hasSoldOut ? t('cart.removeSoldOut') : hasMissingChoice ? t('cart.completeChoices') : loading ? t('cart.processing') : cooldownSeconds > 0 ? t('cart.waitSeconds', { n: cooldownSeconds }) : t('cart.orderNowPrice', { price: fmtPrice(total) })}
+              {!branchOpen ? t('cart.branchClosed') : outletOffline ? t('cart.outletOfflineButton') : hasSoldOut ? t('cart.removeSoldOut') : hasMissingChoice ? t('cart.completeChoices') : loading ? t('cart.processing') : cooldownSeconds > 0 ? t('cart.waitSeconds', { n: cooldownSeconds }) : t('cart.orderNowPrice', { price: fmtPrice(total) })}
             </Text>
           </LinearGradient>
         </TouchableOpacity>
