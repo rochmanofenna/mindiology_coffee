@@ -353,6 +353,7 @@ const id = {
   "birthday.notNow": "Nanti saja",
   "birthday.remove": "Hapus tanggal",
   "outlet.order": "Pesan",
+  "tab.orderNow": "Pesan",
 } as const;
 
 export type StringKey = keyof typeof id;
@@ -709,6 +710,7 @@ const en: Record<StringKey, string> = {
   "birthday.notNow": "Not now",
   "birthday.remove": "Remove birthday",
   "outlet.order": "Order",
+  "tab.orderNow": "Order",
 
 };
 
