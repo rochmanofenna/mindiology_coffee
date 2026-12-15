@@ -61,6 +61,10 @@ CREATE TABLE IF NOT EXISTS push_tokens (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS push_tokens_user_idx ON push_tokens (user_id);
+
+-- 1.0.2: optional birthday (day + month only, no year)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS birth_day smallint;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS birth_month smallint;
 `;
 
 /** Create tables if they don't exist. Safe to run on every start. */

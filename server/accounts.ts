@@ -143,6 +143,7 @@ const subColumn = (p: Provider) => (p === 'apple' ? 'apple_sub' : 'google_sub');
 interface UserRow {
   id: string; email: string | null; name: string | null; phone: string | null;
   esb_member_code: string | null; apple_sub: string | null; google_sub: string | null;
+  birth_day?: number | null; birth_month?: number | null;
 }
 
 const publicUser = (u: UserRow) => ({
@@ -152,6 +153,7 @@ const publicUser = (u: UserRow) => ({
   phone: u.phone,
   esbMemberCode: u.esb_member_code,
   providers: [u.apple_sub && 'apple', u.google_sub && 'google'].filter(Boolean),
+  birthday: u.birth_day && u.birth_month ? { day: u.birth_day, month: u.birth_month } : null,
 });
 
 /**
@@ -339,6 +341,23 @@ accountsRouter.post('/auth/google', handle(async (req, res) => {
 // GET /me
 accountsRouter.get('/me', requireUser, handle(async (req, res) => {
   const r = await pool!.query<UserRow>('SELECT * FROM users WHERE id = $1', [req.userId]);
+  if (!r.rows[0]) { res.status(401).json({ error: true, code: 'UNAUTHORIZED', message: 'Account not found' }); return; }
+  res.json({ user: publicUser(r.rows[0]) });
+}));
+
+// PUT /me/birthday { day, month } — optional; { day: null, month: null } clears it.
+accountsRouter.put('/me/birthday', requireUser, handle(async (req, res) => {
+  const day = req.body?.day == null ? null : Number(req.body.day);
+  const month = req.body?.month == null ? null : Number(req.body.month);
+  const clear = day === null && month === null;
+  const daysIn = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const valid = !clear && Number.isInteger(day) && Number.isInteger(month)
+    && month! >= 1 && month! <= 12 && day! >= 1 && day! <= daysIn[month! - 1];
+  if (!clear && !valid) { res.status(400).json({ error: true, code: 'INVALID_BIRTHDAY', message: 'Invalid day or month' }); return; }
+  const r = await pool!.query<UserRow>(
+    'UPDATE users SET birth_day = $2, birth_month = $3, updated_at = now() WHERE id = $1 RETURNING *',
+    [req.userId, day, month],
+  );
   if (!r.rows[0]) { res.status(401).json({ error: true, code: 'UNAUTHORIZED', message: 'Account not found' }); return; }
   res.json({ user: publicUser(r.rows[0]) });
 }));
