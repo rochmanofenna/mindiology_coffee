@@ -24,7 +24,9 @@ import { registerPushToken } from '@/services/api';
 // ─── Sentry: error tracking + performance monitoring ───
 // DSN is a public identifier (not a secret); env var keeps config out of source.
 // In dev, Sentry is disabled so local debugging noise doesn't pollute the dashboard.
-const SENTRY_DSN = process.env.EXPO_PUBLIC_SENTRY_DSN;
+// Fallback keeps crash reporting on in EAS Update bundles (DSNs are public).
+const SENTRY_DSN = process.env.EXPO_PUBLIC_SENTRY_DSN
+  || (__DEV__ ? undefined : 'https://01017b23523fdcbb6da00dcf65f51e4b@o4511183339388928.ingest.de.sentry.io/4511183371173968');
 if (SENTRY_DSN) {
   Sentry.init({
     dsn: SENTRY_DSN,

@@ -1,7 +1,9 @@
 // constants/config.ts — Feature flags and app configuration
 
 // Determine environment from Expo env var or default to staging
-const ENV = (process.env.EXPO_PUBLIC_ENV || 'staging') as 'staging' | 'production';
+// Release builds (and EAS Update bundles, which don't get eas.json's build env)
+// default to production; only dev builds default to staging.
+const ENV = (process.env.EXPO_PUBLIC_ENV || (__DEV__ ? 'staging' : 'production')) as 'staging' | 'production';
 
 const ENV_CONFIG = {
   staging: {

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Mindiology",
     "slug": "kamarasan-app",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -59,6 +59,14 @@
       "eas": {
         "projectId": "60833423-495f-4ca8-b039-a474e9980f97"
       }
+    },
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/60833423-495f-4ca8-b039-a474e9980f97",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
     }
   }
 }
