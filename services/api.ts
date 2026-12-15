@@ -450,6 +450,7 @@ export const registerPushToken = (token: string, platform: string) =>
 export interface ServerUser {
   id: string; email: string | null; name: string | null; phone: string | null;
   esbMemberCode: string | null; providers: string[];
+  birthday?: { day: number; month: number } | null;
 }
 export interface ServerAuthResponse { sessionToken: string; user: ServerUser }
 
@@ -462,6 +463,10 @@ export const authWithGoogle = (idToken: string): Promise<ServerAuthResponse> =>
 export const getMe = (): Promise<{ user: ServerUser }> => api('/me');
 
 export const deleteMe = () => api('/me', { method: 'DELETE' });
+
+/** Optional birthday (no year). Pass nulls to clear. */
+export const putMyBirthday = (day: number | null, month: number | null): Promise<{ user: ServerUser }> =>
+  api('/me/birthday', { method: 'PUT', body: { day, month } });
 
 // ESB Loop membership linking (verified with ESB's WhatsApp check)
 export const startMembershipLink = (branch: string): Promise<{ url: string; expiresAt: string | null }> =>

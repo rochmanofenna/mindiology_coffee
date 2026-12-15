@@ -154,6 +154,7 @@ function AppNavigator() {
         <Stack.Screen name="payment-status" options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
         <Stack.Screen name="saved-locations" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="payment-methods" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="birthday" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
       </Stack>
     </>
   );

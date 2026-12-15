@@ -13,6 +13,8 @@ import { Colors, Font, Spacing, Radius, Shadow, fmtPrice } from '@/constants/the
 import { useBranch } from '@/context/BranchContext';
 import { useCart } from '@/context/CartContext';
 import { STORES } from '@/constants/stores';
+import { OutletCard } from '@/components/OutletCard';
+import { useSwitchOutlet } from '@/utils/useSwitchOutlet';
 import { PressableCard } from '@/components/PressableCard';
 import { SectionHeader } from '@/components/SectionHeader';
 import { useLang, type StringKey } from '@/i18n';
@@ -31,6 +33,7 @@ export default function ExploreScreen() {
   const { t } = useLang();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const switchOutlet = useSwitchOutlet();
   const { quickAdd } = useCart();
   const { loading, error, allItems, tabGroups, menu, reload } = useBranch();
   const [search, setSearch] = useState('');
@@ -123,39 +126,17 @@ export default function ExploreScreen() {
     </PressableCard>
   );
 
-  const renderLocations = () => {
-    const withImages = allItems.filter(i => i.imageUrl);
-    return (
-      <View>
-        {STORES.map((store, storeIndex) => {
-          // Deterministic per-branch photo via modulo stride.
-          const stride = Math.max(1, Math.floor(withImages.length / STORES.length) || 1);
-          const thumbUrl = withImages[storeIndex * stride]?.imageUrl;
-          return (
-            <PressableCard key={store.id} style={styles.storeCard} onPress={() => Linking.openURL(`https://maps.google.com/?q=${store.lat},${store.lng}`)}>
-              <View style={styles.storeThumbWrap}>
-                {thumbUrl ? (
-                  <Image source={{ uri: thumbUrl }} style={styles.storeThumbnail} />
-                ) : (
-                  <View style={styles.storeIconFallback}>
-                    <Ionicons name="cafe" size={22} color={Colors.green} />
-                  </View>
-                )}
-              </View>
-              <View style={styles.storeInfo}>
-                <Text style={styles.storeName}>{store.name}</Text>
-                <Text style={styles.storeAddr} numberOfLines={1}>{store.addr}</Text>
-                <Text style={styles.storeHours}>{store.hours} WIB</Text>
-              </View>
-              <View style={styles.storeNav}>
-                <Ionicons name="navigate-outline" size={16} color="#fff" />
-              </View>
-            </PressableCard>
-          );
-        })}
-      </View>
-    );
-  };
+  const renderLocations = () => (
+    <View style={{ gap: 14 }}>
+      {STORES.map(store => (
+        <OutletCard
+          key={store.id}
+          store={store}
+          onOrder={() => switchOutlet(store.branchCode, () => router.push('/menu' as any))}
+        />
+      ))}
+    </View>
+  );
 
   const renderCategoryPills = () => (
     <ScrollView

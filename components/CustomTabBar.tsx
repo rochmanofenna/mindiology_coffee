@@ -16,7 +16,7 @@ const TAB_CONFIG: { name: string; label: StringKey; iconActive: keyof typeof Ion
   { name: 'explore', label: 'tab.explore', iconActive: 'compass', iconInactive: 'compass-outline' },
   // center button is injected between index 1 and 2
   { name: 'order', label: 'tab.order', iconActive: 'receipt', iconInactive: 'receipt-outline' },
-  { name: 'profile', label: 'tab.profile', iconActive: 'person', iconInactive: 'person-outline' },
+  // 1.0.2: no Profile tab — the account menu opens from the avatar on Home
 ];
 
 export function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {

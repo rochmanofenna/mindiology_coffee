@@ -8,7 +8,7 @@ import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Sentry from '@sentry/react-native';
 import { Platform } from 'react-native';
 import { GOOGLE_IOS_CLIENT_ID, GOOGLE_WEB_CLIENT_ID } from '@/constants/config';
-import { checkMembership, lookupMember, revokeAppleToken, authWithApple, authWithGoogle, deleteMe, type ServerAuthResponse } from '@/services/api';
+import { checkMembership, lookupMember, revokeAppleToken, authWithApple, authWithGoogle, deleteMe, putMyBirthday, type ServerAuthResponse } from '@/services/api';
 import { loadSession, getSession, setSession, clearSession } from '@/services/session';
 import {
   cacheGet,
@@ -44,6 +44,11 @@ export interface User {
   googleEmail?: string;
   loginMethod: LoginMethod;
   esbLinked: boolean;
+  /**
+   * Optional, day + month only. Saved on the device and on our server when signed in.
+   * undefined = never asked; null = skipped or removed.
+   */
+  birthday?: { day: number; month: number } | null;
 }
 
 interface AuthState {
@@ -70,6 +75,8 @@ interface AuthState {
   logout: () => Promise<void>;
   setGuest: () => Promise<void>;
   updateName: (name: string) => Promise<void>;
+  /** Save (or clear with null) the optional birthday. Never throws. */
+  setBirthday: (b: { day: number; month: number } | null) => Promise<void>;
   deleteAccount: () => Promise<void>;
 }
 
@@ -146,12 +153,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * stays signed in on the device and we try again at the next sign-in.
    */
   const [serverMembership, setServerMembership] = useState<{ phone: string; memberCode: string } | null>(null);
+  const [serverBirthday, setServerBirthday] = useState<{ day: number; month: number } | null>(null);
   const linkServerAccount = useCallback(async (exchange: () => Promise<ServerAuthResponse>) => {
     try {
       const r = await exchange();
       if (r?.sessionToken) {
         await setSession(r.sessionToken);
         setServerLinked(true);
+        if (r.user?.birthday) setServerBirthday(r.user.birthday);
         // Membership linked on another device: bring it to this one.
         if (r.user?.esbMemberCode) {
           setServerMembership({ phone: r.user.phone || '', memberCode: r.user.esbMemberCode });
@@ -600,6 +609,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsGuest(false);
   }, [user]);
 
+  useEffect(() => {
+    if (!serverBirthday || !user || user.birthday) return;
+    const next: User = { ...user, birthday: serverBirthday };
+    setUser(next);
+    persistUser(next).catch(() => {});
+    setServerBirthday(null);
+  }, [serverBirthday, user]);
+
+  // ─── Birthday (optional) ───
+  const setBirthday = useCallback(async (b: { day: number; month: number } | null) => {
+    if (!user) return;
+    const hadOne = !!user.birthday;
+    const updated = { ...user, birthday: b }; // null = asked and skipped (or removed)
+    setUser(updated);
+    await persistUser(updated).catch(() => {});
+    if (getSession() && (b || hadOne)) {
+      try { await putMyBirthday(b?.day ?? null, b?.month ?? null); }
+      catch (err) { Sentry.captureException(err, { tags: { context: 'birthday_save' } }); }
+    }
+  }, [user]);
+
   // ─── Update display name ───
   const updateName = useCallback(async (name: string) => {
     if (!user) return;
@@ -627,7 +657,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user, isLoading, isGuest, serverLinked,
         login, loginWithApple, loginWithGoogle, linkESBAccount, applyMembership, setApplePhoneLocal,
-        logout, setGuest: setGuestMode, updateName, deleteAccount,
+        logout, setGuest: setGuestMode, updateName, setBirthday, deleteAccount,
       }}
     >
       {children}

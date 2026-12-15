@@ -15,11 +15,14 @@ export interface StoreInfo {
    * use mailto support only.
    */
   phone?: string;
+  /** Storefront photo, bundled with the app. */
+  photo?: number;
 }
 
 export const STORES: StoreInfo[] = [
   {
     id: 'bintaro',
+    photo: require('../assets/outlets/emerald.jpg'),
     name: 'Mindiology Coffee Emerald',
     shortName: 'Emerald Bintaro',
     addr: 'Jl. Bintaro Utama No.1a, Pd. Pucung, Kec. Pd. Aren, Tangerang Selatan',
@@ -32,6 +35,7 @@ export const STORES: StoreInfo[] = [
   },
   {
     id: 'danareksa',
+    photo: require('../assets/outlets/danareksa.jpg'),
     name: 'Mindiology Coffee Danareksa',
     shortName: 'Danareksa',
     addr: 'Jl. Medan Merdeka Sel. No.14, Gambir, Jakarta Pusat',
@@ -44,6 +48,7 @@ export const STORES: StoreInfo[] = [
   },
   {
     id: 'sandwicherie',
+    photo: require('../assets/outlets/lakeside.jpg'),
     name: 'Sandwicherie Lakeside',
     shortName: 'Lakeside',
     addr: 'Jl. Sunset Avenue No.5, Pegadungan, Kalideres, Jakarta Barat',
@@ -56,6 +61,7 @@ export const STORES: StoreInfo[] = [
   },
   {
     id: 'fortunepadel',
+    photo: require('../assets/outlets/padel.jpg'),
     name: 'Mindiology Coffee Fortune Padel',
     shortName: 'Fortune Padel',
     addr: 'Jl. Fortune District Blok D5/F3 No.18, Tajur, Ciledug, Kota Tangerang',
@@ -68,6 +74,7 @@ export const STORES: StoreInfo[] = [
   },
   {
     id: 'citragarden',
+    photo: require('../assets/outlets/kamarasan.jpg'),
     name: 'Kamarasan Citra Garden',
     shortName: 'Citra Garden',
     addr: 'Jl. Raya Citra Garden 8 No.11, Pegadungan, Kalideres, Jakarta Barat',

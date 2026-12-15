@@ -3,7 +3,7 @@
 import { useRef, useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, Image,
-  Animated, RefreshControl, Modal, TextInput, Alert, Platform,
+  Animated, RefreshControl, Modal, TextInput,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { CONFIG } from '@/constants/config';
@@ -11,7 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Colors, Font, fmtPrice } from '@/constants/theme';
 import { useCart } from '@/context/CartContext';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth, isSocialLogin } from '@/context/AuthContext';
 import { useBranch } from '@/context/BranchContext';
 import { isCashierOrder, useOrder, OrderStatus } from '@/context/OrderContext';
 import { STORES } from '@/constants/stores';
@@ -21,6 +21,21 @@ import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { titleCase } from '@/utils/formatting';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLang, type StringKey } from '@/i18n';
+import { AccountSheet } from '@/components/AccountSheet';
+import { OutletCard } from '@/components/OutletCard';
+import { useSwitchOutlet } from '@/utils/useSwitchOutlet';
+
+const SHORT_MONTHS = {
+  id: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'],
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+};
+
+function greetingKey(h: number): StringKey {
+  if (h < 11) return 'home.greet.morning';
+  if (h < 15) return 'home.greet.midday';
+  if (h < 18) return 'home.greet.afternoon';
+  return 'home.greet.evening';
+}
 
 const LIVE_STATUS: Partial<Record<OrderStatus, { label: StringKey; step: number }>> = {
   waiting_payment: { label: 'live.waitingPayment', step: 0 },
@@ -75,25 +90,17 @@ function RecCard({ item, onTap, onAdd }: { item: any; onTap: () => void; onAdd: 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { user, updateName } = useAuth();
-  const { t } = useLang();
-  const { activeOrders } = useOrder();
-  const { quickAdd, cartCount } = useCart();
-  const { loading, error, allItems, branch, menu, tabGroups, reload, setBranchCode, currentBranchCode, isOpen, todayHours, opensLabel } = useBranch();
+  const { user, updateName, serverLinked } = useAuth();
+  const { t, lang } = useLang();
+  const { activeOrders, orderHistory, fetchHistory } = useOrder();
+  const { quickAdd } = useCart();
+  const { loading, error, allItems, branch, reload, currentBranchCode, isOpen, todayHours, opensLabel } = useBranch();
+  const switchOutlet = useSwitchOutlet();
 
   // Chef picks, falling back to items that have photos
   const available = allItems.filter(i => !i.soldOut);
   const rawRecs = available.filter(i => i.rec);
   const recs = rawRecs.length > 0 ? rawRecs.slice(0, 8) : available.filter(i => i.imageUrl).slice(0, 8);
-
-  // Category chips: the branch's real ESB categories, in menu order
-  const categories = useMemo(() => {
-    const keys = tabGroups.flatMap(g => g.categories);
-    return keys
-      .map(k => ({ key: k, label: menu[k]?.label, count: menu[k]?.items?.length ?? 0 }))
-      .filter(c => c.label && c.count > 0)
-      .slice(0, 10);
-  }, [tabGroups, menu]);
 
   // Most recent order that is still in progress
   const liveOrder = activeOrders.find(o => LIVE_STATUS[o.status]);
@@ -105,7 +112,26 @@ export default function HomeScreen() {
   const store = STORES.find(s => s.branchCode === currentBranchCode);
   const branchDisplayName = store?.shortName || branch?.branchName || 'Mindiology';
 
-  // Branch bottom sheet
+  // Order history for "Order again" (the server keeps it for signed-in accounts)
+  useEffect(() => {
+    if (user && (serverLinked || user.authkey)) fetchHistory(user.authkey);
+  }, [user?.authkey, serverLinked]);
+  const pastOrders = useMemo(
+    () => orderHistory.filter(o => o.status !== 'cancelled' && o.items?.length > 0).slice(0, 3),
+    [orderHistory],
+  );
+  const reorder = (name: string) => {
+    const key = name.trim().toLowerCase();
+    const match = allItems.find(i => i.name.trim().toLowerCase() === key && !i.soldOut);
+    router.push((match ? `/item/${match.id}` : '/menu') as any);
+  };
+  const shortDate = (iso: string) => {
+    const d = new Date(iso);
+    return isNaN(d.getTime()) ? '' : `${d.getDate()} ${SHORT_MONTHS[lang][d.getMonth()]}`;
+  };
+
+  // Account sheet (replaces the Profile tab) and branch sheet
+  const [showAccount, setShowAccount] = useState(false);
   const [showBranchSheet, setShowBranchSheet] = useState(false);
 
   // Name prompt — show once when name equals phone (ESB OTP doesn't return name)
@@ -123,13 +149,23 @@ export default function HomeScreen() {
     setShowNamePrompt(false);
   };
 
+  // Optional birthday: ask once after Apple/Google sign-in (skipping stores null)
+  const askedBirthday = useRef(false);
+  useEffect(() => {
+    if (askedBirthday.current || !user || !isSocialLogin(user) || user.birthday !== undefined || needsName) return;
+    askedBirthday.current = true;
+    const id = setTimeout(() => router.push('/birthday' as any), 700);
+    return () => clearTimeout(id);
+  }, [user, needsName]);
+
   // Pull-to-refresh
   const [refreshing, setRefreshing] = useState(false);
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     await reload();
+    if (user && (serverLinked || user.authkey)) fetchHistory(user.authkey).catch(() => {});
     setRefreshing(false);
-  }, [reload]);
+  }, [reload, user, serverLinked]);
 
   // Gentle fade-in once data is ready
   const fade = useRef(new Animated.Value(0)).current;
@@ -141,6 +177,9 @@ export default function HomeScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     fn();
   };
+
+  const firstName = (user?.name && user.name !== user.phone ? user.name : '').trim().split(/\s+/)[0];
+  const initial = (firstName?.[0] || '').toUpperCase();
 
   // ---------- Error state ----------
   if (error && allItems.length === 0) {
@@ -166,34 +205,83 @@ export default function HomeScreen() {
     );
   }
 
+  // ---------- Member card: what it shows depends on how far the account goes ----------
+  const memberCard = user?.esbLinked ? (
+    <TouchableOpacity style={styles.memberCard} activeOpacity={0.9} onPress={tap(() => router.push('/barcode' as any))}>
+      <View style={styles.memberTop}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.memberEyebrow}>{t('home.memberTitle')}</Text>
+          {user.points > 0 ? (
+            <Text style={styles.memberPoints}>
+              {user.points.toLocaleString('id-ID')} <Text style={styles.memberPointsUnit}>{t('home.points')}</Text>
+            </Text>
+          ) : (
+            <Text style={styles.memberHeadline}>{t('home.memberLinked')}</Text>
+          )}
+        </View>
+        <View style={styles.memberIcon}>
+          <Ionicons name="barcode-outline" size={22} color={Colors.greenDeep} />
+        </View>
+      </View>
+      <View style={styles.memberBottom}>
+        <Text style={styles.memberSub}>{user.memberCode ? t('profile.memberCode', { code: user.memberCode }) : ''}</Text>
+        <Text style={styles.memberLink}>{t('home.memberCard')} ›</Text>
+      </View>
+    </TouchableOpacity>
+  ) : user && serverLinked ? (
+    <TouchableOpacity style={styles.memberCard} activeOpacity={0.9} onPress={tap(() => router.push('/link-membership' as any))}>
+      <Text style={styles.memberEyebrow}>{t('home.memberTitle')}</Text>
+      <Text style={styles.memberHeadline}>{t('home.joinTitle')}</Text>
+      <Text style={styles.memberBody}>{t('home.joinBody')}</Text>
+      <View style={styles.memberCta}><Text style={styles.memberCtaText}>{t('home.joinCta')}</Text></View>
+    </TouchableOpacity>
+  ) : !user ? (
+    <TouchableOpacity style={styles.memberCard} activeOpacity={0.9} onPress={tap(() => router.replace('/auth/welcome' as any))}>
+      <Text style={styles.memberEyebrow}>{t('home.memberTitle')}</Text>
+      <Text style={styles.memberHeadline}>{t('home.signInTitle')}</Text>
+      <Text style={styles.memberBody}>{t('home.signInBody')}</Text>
+      <View style={styles.memberCta}><Text style={styles.memberCtaText}>{t('common.signIn')}</Text></View>
+    </TouchableOpacity>
+  ) : null;
+
   return (
     <ScrollView
       style={styles.container}
-      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: 120 }}
+      contentContainerStyle={{ paddingTop: insets.top + 10, paddingBottom: 120 }}
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={Colors.green} colors={[Colors.green]} />
       }
     >
-      {/* ── Header ── */}
+      {/* ── Header: avatar opens the account menu ── */}
       <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <Image source={require('../../assets/icon.png')} style={styles.headerIcon} />
-          <Text style={styles.brandTitle}>Mindiology</Text>
-        </View>
-        {/* Member barcode only for accounts actually linked to ESB membership */}
-        {user?.esbLinked ? (
-          <TouchableOpacity
-            style={styles.roundBtn}
-            onPress={tap(() => router.push('/barcode' as any))}
-            accessibilityLabel={t('home.memberBarcode')}
-          >
-            <Ionicons name="barcode-outline" size={20} color={Colors.green} />
-          </TouchableOpacity>
-        ) : null}
+        <TouchableOpacity
+          style={styles.avatar}
+          onPress={tap(() => setShowAccount(true))}
+          accessibilityRole="button"
+          accessibilityLabel={t('home.openAccount')}
+          hitSlop={6}
+        >
+          {initial ? (
+            <Text style={styles.avatarLetter}>{initial}</Text>
+          ) : (
+            <Ionicons name="person" size={20} color="#FFFFFF" />
+          )}
+        </TouchableOpacity>
+        <Image source={require('../../assets/icon.png')} style={styles.headerIcon} accessibilityLabel="Mindiology" />
       </View>
 
-      {/* ── Where you're ordering from ── */}
+      {/* ── Greeting ── */}
+      <View style={styles.greeting}>
+        <Text style={styles.greetSmall}>{t(greetingKey(new Date().getHours()))}</Text>
+        <Text style={styles.greetBig} numberOfLines={1}>
+          {firstName ? t('home.hi', { name: firstName }) : t('home.hiGuest')}
+        </Text>
+      </View>
+
+      {memberCard}
+
+      {/* ── Order ahead: where you're ordering from ── */}
       <View style={styles.branchCard}>
         <TouchableOpacity style={styles.branchRow} onPress={tap(() => setShowBranchSheet(true))} activeOpacity={0.7}>
           <View style={styles.branchPin}>
@@ -241,26 +329,55 @@ export default function HomeScreen() {
       )}
 
       <Animated.View style={{ opacity: fade }}>
-        {/* ── Categories ── */}
-        {categories.length > 0 && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
-            {categories.map(c => (
-              <TouchableOpacity
-                key={c.key}
-                style={styles.chip}
-                activeOpacity={0.8}
-                onPress={tap(() => router.push({ pathname: '/menu', params: { cat: c.key } } as any))}
-              >
-                <Text style={styles.chipLabel}>{titleCase(c.label)}</Text>
+        {/* ── Order again ── */}
+        {pastOrders.length > 0 && (
+          <View style={styles.section}>
+            <View style={styles.sectionHead}>
+              <Text style={styles.sectionTitle}>{t('home.orderAgain')}</Text>
+              <TouchableOpacity onPress={tap(() => router.push('/(tabs)/order' as any))} hitSlop={10}>
+                <Text style={styles.sectionLink}>{t('home.allOrders')}</Text>
               </TouchableOpacity>
-            ))}
-          </ScrollView>
+            </View>
+            <View style={styles.againList}>
+              {pastOrders.map(o => {
+                const first = o.items[0];
+                const thumb = allItems.find(i => i.name.trim().toLowerCase() === first.name.trim().toLowerCase())?.imageUrl;
+                const outlet = STORES.find(s => s.branchCode === o.branchCode)?.shortName || o.branchCode;
+                const extra = o.items.length - 1;
+                return (
+                  <TouchableOpacity key={o.orderId} style={styles.againRow} activeOpacity={0.8} onPress={tap(() => reorder(first.name))}>
+                    {thumb ? (
+                      <Image source={{ uri: thumb }} style={styles.againThumb} />
+                    ) : (
+                      <View style={[styles.againThumb, styles.againThumbEmpty]}>
+                        <Ionicons name="cafe-outline" size={20} color={Colors.textSoft} />
+                      </View>
+                    )}
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.againName} numberOfLines={1}>
+                        {titleCase(first.name)}{extra > 0 ? `  ${t('home.moreItems', { n: extra })}` : ''}
+                      </Text>
+                      <Text style={styles.againMeta} numberOfLines={1}>
+                        {[shortDate(o.createdAt), outlet, fmtPrice(o.total)].filter(Boolean).join(' · ')}
+                      </Text>
+                    </View>
+                    <View style={styles.againBtn}>
+                      <Text style={styles.againBtnText}>{t('home.orderAgain')}</Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
         )}
 
-        {/* ── Chef picks ── */}
+        {/* ── Picked for you ── */}
         <View style={styles.section}>
           <View style={styles.sectionHead}>
-            <Text style={styles.sectionTitle}>{t('home.chefPicks')}</Text>
+            <View>
+              <Text style={styles.sectionTitle}>{t('home.pickedForYou')}</Text>
+              <Text style={styles.sectionSub}>{t('home.pickedSub', { outlet: branchDisplayName })}</Text>
+            </View>
             <TouchableOpacity onPress={tap(() => router.push('/menu' as any))} hitSlop={10}>
               <Text style={styles.sectionLink}>{t('home.seeMenuLink')}</Text>
             </TouchableOpacity>
@@ -281,46 +398,45 @@ export default function HomeScreen() {
           )}
         </View>
 
-        {/* ── More ── */}
-        {(CONFIG.RESERVATIONS_ENABLED || user?.esbLinked) && (
-        <View style={styles.moreRow}>
-          {CONFIG.RESERVATIONS_ENABLED && (<View style={{ flex: 1 }}>
-            <PressableCard style={styles.moreCard} onPress={() => router.push('/reservation' as any)} haptic>
-            <Ionicons name="calendar-outline" size={22} color={Colors.green} />
-            <Text style={styles.moreTitle}>{t('home.reservation')}</Text>
-            <Text style={styles.moreSub}>{t('home.bookTable')}</Text>
-            </PressableCard>
-          </View>)}
-          {user?.esbLinked ? (
+        {/* ── Reservations (when enabled) ── */}
+        {CONFIG.RESERVATIONS_ENABLED && (
+          <View style={styles.moreRow}>
             <View style={{ flex: 1 }}>
-              <PressableCard style={styles.moreCard} onPress={() => router.push('/barcode' as any)} haptic>
-              <Ionicons name="star-outline" size={22} color={Colors.green} />
-              <Text style={styles.moreTitle}>{t('home.member')}</Text>
-              <Text style={styles.moreSub}>{t('home.pointsBarcode')}</Text>
+              <PressableCard style={styles.moreCard} onPress={() => router.push('/reservation' as any)} haptic>
+                <Ionicons name="calendar-outline" size={22} color={Colors.green} />
+                <Text style={styles.moreTitle}>{t('home.reservation')}</Text>
+                <Text style={styles.moreSub}>{t('home.bookTable')}</Text>
               </PressableCard>
             </View>
-          ) : null}
-        </View>
+          </View>
         )}
+
+        {/* ── Our locations ── */}
+        <View style={styles.section}>
+          <View style={styles.sectionHead}>
+            <Text style={styles.sectionTitle}>{t('common.ourLocations')}</Text>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.recScroll}>
+            {STORES.map(s => (
+              <OutletCard
+                key={s.id}
+                store={s}
+                width={280}
+                photoHeight={140}
+                onOrder={() => switchOutlet(s.branchCode, () => router.push('/menu' as any))}
+              />
+            ))}
+          </ScrollView>
+        </View>
       </Animated.View>
+
+      <AccountSheet visible={showAccount} onClose={() => setShowAccount(false)} />
 
       {/* Branch bottom sheet */}
       <BranchBottomSheet
         visible={showBranchSheet}
         onClose={() => setShowBranchSheet(false)}
-        onSelect={(s) => {
-          const go = () => { setBranchCode(s.branchCode); setShowBranchSheet(false); };
-          // Menus differ per outlet, so switching empties the cart. Ask first.
-          if (!cartCount || s.branchCode === currentBranchCode) return go();
-          if (Platform.OS === 'web') {
-            if (window.confirm(`${t('home.switchOutletTitle')}\n\n${t('home.switchOutletBody')}`)) go();
-            return;
-          }
-          Alert.alert(t('home.switchOutletTitle'), t('home.switchOutletBody'), [
-            { text: t('common.cancel'), style: 'cancel' },
-            { text: t('home.switchOutletConfirm'), style: 'destructive', onPress: go },
-          ]);
-        }}
+        onSelect={(s) => switchOutlet(s.branchCode, () => setShowBranchSheet(false))}
         selectedBranchCode={currentBranchCode}
       />
 
@@ -363,15 +479,61 @@ const styles = StyleSheet.create({
   // Header
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 20, marginBottom: 18,
+    paddingHorizontal: 20, marginBottom: 14,
   },
-  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  avatar: {
+    width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.green,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: Colors.gold,
+  },
+  avatarLetter: { fontFamily: Font.bold, fontSize: 18, color: '#FFFFFF' },
   headerIcon: { width: 34, height: 34, borderRadius: 9 },
-  brandTitle: { fontFamily: Font.display, fontSize: 22, color: Colors.greenDeep, letterSpacing: -0.3 },
-  roundBtn: {
-    width: 44, height: 44, borderRadius: 22, backgroundColor: '#FFFFFF',
-    borderWidth: 1, borderColor: Colors.border, alignItems: 'center', justifyContent: 'center',
+
+  // Greeting
+  greeting: { paddingHorizontal: 20, marginBottom: 16 },
+  greetSmall: { fontFamily: Font.regular, fontSize: 14, color: Colors.textSoft },
+  greetBig: { fontFamily: Font.display, fontSize: 32, lineHeight: 38, color: Colors.text, marginTop: 2 },
+
+  // Member card
+  memberCard: {
+    marginHorizontal: 20, marginBottom: 14, padding: 18, borderRadius: 22,
+    backgroundColor: Colors.greenDeep, gap: 6,
   },
+  memberTop: { flexDirection: 'row', alignItems: 'flex-start' },
+  memberEyebrow: {
+    fontFamily: Font.semibold, fontSize: 11, letterSpacing: 1.2, textTransform: 'uppercase', color: Colors.goldLight,
+  },
+  memberPoints: { fontFamily: Font.display, fontSize: 30, color: '#FFFFFF', marginTop: 4 },
+  memberPointsUnit: { fontFamily: Font.medium, fontSize: 15, color: '#CFE7E2' },
+  memberHeadline: { fontFamily: Font.display, fontSize: 21, lineHeight: 27, color: '#FFFFFF', marginTop: 4 },
+  memberBody: { fontFamily: Font.regular, fontSize: 13, lineHeight: 19, color: '#CFE7E2' },
+  memberIcon: {
+    width: 40, height: 40, borderRadius: 12, backgroundColor: Colors.gold,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  memberBottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
+  memberSub: { fontFamily: Font.regular, fontSize: 12, color: '#CFE7E2' },
+  memberLink: { fontFamily: Font.semibold, fontSize: 13, color: '#FFFFFF' },
+  memberCta: {
+    alignSelf: 'flex-start', marginTop: 8, height: 38, paddingHorizontal: 16, borderRadius: 12,
+    backgroundColor: Colors.gold, justifyContent: 'center',
+  },
+  memberCtaText: { fontFamily: Font.semibold, fontSize: 14, color: Colors.greenDeep },
+
+  // Order again
+  againList: { paddingHorizontal: 20, gap: 10 },
+  againRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 18,
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: Colors.border,
+  },
+  againThumb: { width: 52, height: 52, borderRadius: 12, backgroundColor: Colors.parchment },
+  againThumbEmpty: { alignItems: 'center', justifyContent: 'center' },
+  againName: { fontFamily: Font.semibold, fontSize: 15, color: Colors.text },
+  againMeta: { fontFamily: Font.regular, fontSize: 12, color: Colors.textSoft, marginTop: 3 },
+  againBtn: {
+    height: 36, paddingHorizontal: 12, borderRadius: 11, borderWidth: 1, borderColor: Colors.green,
+    justifyContent: 'center',
+  },
+  againBtnText: { fontFamily: Font.semibold, fontSize: 13, color: Colors.green },
 
   // Branch card
   branchCard: {
@@ -417,11 +579,12 @@ const styles = StyleSheet.create({
   // Sections
   section: { marginTop: 24 },
   sectionHead: {
-    flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between',
+    flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between',
     paddingHorizontal: 20, marginBottom: 12,
   },
   sectionTitle: { fontFamily: Font.display, fontSize: 20, color: Colors.greenDeep },
   sectionLink: { fontFamily: Font.semibold, fontSize: 14, color: Colors.green },
+  sectionSub: { fontFamily: Font.regular, fontSize: 13, color: Colors.textSoft, marginTop: 2 },
 
   // Rec cards
   recScroll: { paddingHorizontal: 20, gap: 12 },

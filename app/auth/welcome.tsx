@@ -2,26 +2,27 @@
 // Login paths: Sign in with Apple (iOS, primary — Apple Guideline 4.8),
 // Sign in with Google (Android; iOS once configured), Guest.
 import Constants from 'expo-constants';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, Dimensions, Image,
-  ActivityIndicator, Alert, Platform,
+  ActivityIndicator, Alert, Platform, ScrollView,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as WebBrowser from 'expo-web-browser';
 import { PRIVACY_POLICY_URL } from '@/constants/config';
-import { Ionicons } from '@expo/vector-icons';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Haptics from 'expo-haptics';
-import { Colors, Font, Spacing } from '@/constants/theme';
+import { Colors, Font } from '@/constants/theme';
 import { useAuth, googleSignInSupported } from '@/context/AuthContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLang } from '@/i18n';
 import { GoogleSignInButton } from '@/components/GoogleSignInButton';
+import { useBranch } from '@/context/BranchContext';
+import { STORES } from '@/constants/stores';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const BTN_WIDTH = SCREEN_WIDTH - 56;
+const BTN_WIDTH = SCREEN_WIDTH - 48;
 
 export default function WelcomeScreen() {
   const insets = useSafeAreaInsets();
@@ -78,55 +79,76 @@ export default function WelcomeScreen() {
     router.replace('/');
   };
 
+  // Real photos only: the outlet's own menu photos once loaded, storefronts until then.
+  const { allItems } = useBranch();
+  const foodPhotos = useMemo(() => {
+    const withImg = allItems.filter(i => i.imageUrl);
+    const picks = [...withImg.filter(i => i.rec), ...withImg.filter(i => !i.rec)].slice(0, 3);
+    return picks.length === 3 ? picks.map(i => ({ uri: i.imageUrl })) : null;
+  }, [allItems]);
+  const tiles = foodPhotos ?? [STORES[0].photo, STORES[2].photo, STORES[4].photo];
+  const busy = loadingApple || loadingGoogle;
+
   return (
     <View style={styles.container}>
-      <StatusBar style="light" />
-      {/* Decorative concentric rings, echoing the lotus icon */}
-      <View pointerEvents="none" style={styles.rings}>
-        {[0, 1, 2, 3].map((i) => (
-          <View key={i} style={[styles.ring, { width: 520 - i * 104, height: 520 - i * 104, borderRadius: (520 - i * 104) / 2 }]} />
-        ))}
-      </View>
+      <StatusBar style="dark" />
+      <ScrollView
+        contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 20 }]}
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+      >
+        {/* Brand + language */}
+        <View style={styles.topRow}>
+          <View style={styles.brand}>
+            <Image source={require('../../assets/icon.png')} style={styles.appIcon} accessibilityLabel="" />
+            <Text style={styles.brandName}>Mindiology</Text>
+          </View>
+          <View style={styles.langSwitch} accessibilityRole="radiogroup">
+            {(['id', 'en'] as const).map(l => (
+              <TouchableOpacity
+                key={l}
+                onPress={() => setLang(l)}
+                style={[styles.langOption, lang === l && styles.langOptionActive]}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: lang === l }}
+                accessibilityLabel={l === 'id' ? 'Bahasa Indonesia' : 'English'}
+              >
+                <Text style={[styles.langText, lang === l && styles.langTextActive]}>{l === 'id' ? 'ID' : 'EN'}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
 
-      {/* Language switch — choose before signing in; remembered and applied everywhere */}
-      <View style={[styles.langSwitch, { top: insets.top + 14 }]} accessibilityRole="radiogroup">
-        {(['id', 'en'] as const).map(l => (
-          <TouchableOpacity
-            key={l}
-            onPress={() => setLang(l)}
-            style={[styles.langOption, lang === l && styles.langOptionActive]}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: lang === l }}
-            accessibilityLabel={l === 'id' ? 'Bahasa Indonesia' : 'English'}
-          >
-            <Text style={[styles.langText, lang === l && styles.langTextActive]}>{l === 'id' ? 'ID' : 'EN'}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
+        {/* Photo collage */}
+        <View style={styles.collage}>
+          {tiles.map((src, i) => (
+            <View key={i} style={[styles.tile, i === 1 && styles.tileMid]}>
+              {src ? <Image source={src as any} style={styles.tileImg} /> : null}
+            </View>
+          ))}
+        </View>
 
-      {/* ─── Top: brand + promise ─── */}
-      <View style={[styles.brandSection, { paddingTop: insets.top + 64 }]}>
-        <Image source={require('../../assets/icon.png')} style={styles.appIcon} accessibilityLabel="Mindiology" />
+        {/* Promise */}
         <Text style={styles.headline}>{t('welcome.headline')}</Text>
-        <Text style={styles.tagline}>
-          {t('welcome.tagline')}
-        </Text>
-      </View>
+        <Text style={styles.tagline}>{t('welcome.tagline')}</Text>
 
-      {/* ─── Bottom: auth actions ─── */}
-      <View style={[styles.bottomSection, { paddingBottom: insets.bottom + 24 }]}>
-        {/* Sign in with Apple — PRIMARY (Apple Guideline 4.8). White style on the dark canvas. */}
+        <View style={{ flex: 1, minHeight: 24 }} />
+
+        {/* Account: Apple/Google sign-in creates the account on first use */}
+        <Text style={styles.authTitle}>{t('welcome.createOrSignIn')}</Text>
+
+        {/* Sign in with Apple — PRIMARY (Guideline 4.8) */}
         {appleAvailable && (
           <View style={styles.appleWrap}>
             {loadingApple ? (
               <View style={styles.appleLoading}>
-                <ActivityIndicator color="#000" size="small" />
+                <ActivityIndicator color="#FFFFFF" size="small" />
                 <Text style={styles.appleLoadingText}>{t('welcome.connecting')}</Text>
               </View>
             ) : (
               <AppleAuthentication.AppleAuthenticationButton
-                buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-                buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
+                buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+                buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
                 cornerRadius={14}
                 style={styles.appleBtn}
                 onPress={handleAppleSignIn}
@@ -146,7 +168,9 @@ export default function WelcomeScreen() {
           />
         )}
 
-        <TouchableOpacity style={styles.guestBtn} onPress={handleGuest} activeOpacity={0.7} disabled={loadingApple || loadingGoogle}>
+        <Text style={styles.newHere}>{t('welcome.newHere')}</Text>
+
+        <TouchableOpacity style={styles.guestBtn} onPress={handleGuest} activeOpacity={0.7} disabled={busy}>
           <Text style={styles.guestText}>{t('welcome.guest')}</Text>
         </TouchableOpacity>
 
@@ -155,134 +179,56 @@ export default function WelcomeScreen() {
           hitSlop={10}
           accessibilityRole="link"
         >
-          <Text style={styles.privacyLink}>{t('common.privacy')}</Text>
+          <Text style={styles.privacyLink}>
+            {t('common.privacy')} · v{Constants.expoConfig?.version ?? '1.0.0'}
+          </Text>
         </TouchableOpacity>
-        <Text style={styles.versionText}>Mindiology v{Constants.expoConfig?.version ?? '1.0.0'}</Text>
-      </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.greenDeep,
-    justifyContent: 'space-between',
-    overflow: 'hidden',
-  },
-  rings: {
-    position: 'absolute',
-    right: -230,
-    top: 170,
-    width: 520,
-    height: 520,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ring: {
-    position: 'absolute',
-    borderWidth: 1,
-    borderColor: 'rgba(12,107,97,0.75)',
-  },
+  container: { flex: 1, backgroundColor: Colors.cream },
+  scroll: { flexGrow: 1, paddingHorizontal: 24 },
 
-  langSwitch: {
-    position: 'absolute',
-    right: 20,
-    zIndex: 2,
-    flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.10)',
-    borderRadius: 10,
-    padding: 3,
-  },
-  langOption: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8 },
-  langOptionActive: { backgroundColor: 'rgba(255,255,255,0.92)' },
-  langText: { fontFamily: Font.semibold, fontSize: 12, color: 'rgba(255,255,255,0.75)' },
-  langTextActive: { color: Colors.greenDeep },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  appIcon: { width: 40, height: 40, borderRadius: 11 },
+  brandName: { fontFamily: Font.display, fontSize: 22, color: Colors.greenDeep, letterSpacing: -0.3 },
+  langSwitch: { flexDirection: 'row', backgroundColor: Colors.parchment, borderRadius: 999, padding: 3 },
+  langOption: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
+  langOptionActive: { backgroundColor: '#FFFFFF' },
+  langText: { fontFamily: Font.semibold, fontSize: 12, color: Colors.textSoft },
+  langTextActive: { color: Colors.green },
 
-  // ─── Brand ───
-  brandSection: {
-    paddingHorizontal: 28,
+  collage: { flexDirection: 'row', gap: 10, marginTop: 26 },
+  tile: {
+    flex: 1, aspectRatio: 0.8, borderRadius: 18, overflow: 'hidden', backgroundColor: Colors.parchment,
   },
-  appIcon: {
-    width: 72,
-    height: 72,
-    borderRadius: 18,
-    marginBottom: 24,
-  },
+  tileMid: { marginTop: 22, marginBottom: -22 },
+  tileImg: { width: '100%', height: '100%', resizeMode: 'cover' },
+
   headline: {
-    fontFamily: Font.displayMedium,
-    fontSize: 42,
-    lineHeight: 46,
-    color: '#FFFFFF',
-    letterSpacing: -0.8,
+    fontFamily: Font.display, fontSize: 36, lineHeight: 41, color: Colors.text,
+    letterSpacing: -0.6, marginTop: 44,
   },
-  tagline: {
-    fontFamily: Font.regular,
-    fontSize: 16,
-    lineHeight: 24,
-    color: '#B9D9D3',
-    marginTop: 16,
-    maxWidth: 300,
-  },
+  tagline: { fontFamily: Font.regular, fontSize: 15, lineHeight: 22, color: Colors.textSoft, marginTop: 12 },
 
-  // ─── Bottom actions ───
-  bottomSection: {
-    paddingHorizontal: 28,
-  },
-  appleWrap: {
-    width: BTN_WIDTH,
-    marginBottom: 12,
-  },
-  appleBtn: {
-    width: BTN_WIDTH,
-    height: 54,
-  },
+  authTitle: { fontFamily: Font.semibold, fontSize: 14, color: Colors.text, textAlign: 'center', marginBottom: 12 },
+  appleWrap: { width: BTN_WIDTH, marginBottom: 10, alignSelf: 'center' },
+  appleBtn: { width: BTN_WIDTH, height: 52 },
   appleLoading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: BTN_WIDTH,
-    height: 54,
-    borderRadius: 14,
-    backgroundColor: '#FFFFFF',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    width: BTN_WIDTH, height: 52, borderRadius: 14, backgroundColor: '#000000',
   },
-  appleLoadingText: {
-    fontFamily: Font.semibold,
-    fontSize: 16,
-    color: '#000',
-    marginLeft: 8,
+  appleLoadingText: { fontFamily: Font.semibold, fontSize: 16, color: '#FFFFFF', marginLeft: 8 },
+  googleBtn: { width: BTN_WIDTH, alignSelf: 'center', marginBottom: 10, borderWidth: 1, borderColor: Colors.border },
+  newHere: {
+    fontFamily: Font.regular, fontSize: 12, lineHeight: 18, color: Colors.textSoft,
+    textAlign: 'center', marginTop: 2, paddingHorizontal: 12,
   },
-  googleBtn: {
-    width: BTN_WIDTH,
-    marginBottom: 12,
-  },
-  guestBtn: {
-    width: BTN_WIDTH,
-    height: 50,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.28)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  guestText: {
-    fontFamily: Font.medium,
-    fontSize: 16,
-    color: '#FFFFFF',
-  },
-  privacyLink: {
-    fontFamily: Font.medium,
-    fontSize: 13,
-    color: '#B9D9D3',
-    textDecorationLine: 'underline',
-    textAlign: 'center',
-    marginTop: 18,
-  },
-  versionText: {
-    fontFamily: Font.regular,
-    fontSize: 12,
-    color: '#7FA9A2',
-    marginTop: 8,
-    textAlign: 'center',
-  },
+  guestBtn: { height: 46, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
+  guestText: { fontFamily: Font.semibold, fontSize: 15, color: Colors.green },
+  privacyLink: { fontFamily: Font.regular, fontSize: 12, color: Colors.textSoft, textAlign: 'center', marginTop: 4 },
 });
