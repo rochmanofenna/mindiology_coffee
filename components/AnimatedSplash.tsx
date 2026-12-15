@@ -1,7 +1,7 @@
 // components/AnimatedSplash.tsx
 // "Bloom" — animated splash overlay that takes over from the native expo
 // splash once the JS bundle is mounted. Uses the same asset + background
-// as app.json's splash config (icon.png on Colors.cream) so the handoff
+// cream as the native splash (which is blank cream, no image) so the handoff
 // from static → animated reads as a single continuous moment.
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -33,7 +33,7 @@ export default function AnimatedSplash({ isReady, onFinish }: Props) {
   const mountedAt = useRef(Date.now());
 
   // ─── Animated values ──────────────────────────────────────────────────
-  const logoOpacity = useRef(new Animated.Value(0.35)).current;
+  const logoOpacity = useRef(new Animated.Value(0)).current;
   const logoScale = useRef(new Animated.Value(0.88)).current;
   // logoTilt settles from -0.08 → 0; interpolated to ~-4.8° → 0°
   const logoTilt = useRef(new Animated.Value(-0.08)).current;

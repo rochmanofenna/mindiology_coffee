@@ -7,11 +7,6 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "scheme": "kamarasan",
-    "splash": {
-      "image": "./assets/icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#FDF6EC"
-    },
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -48,6 +43,14 @@
         "@react-native-google-signin/google-signin",
         {
           "iosUrlScheme": "com.googleusercontent.apps.854829252512-39mqe4rjpnhartuga9hkofean16nhm0q"
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F6F3EC",
+          "image": "./assets/splash-blank.png",
+          "imageWidth": 200
         }
       ]
     ],
