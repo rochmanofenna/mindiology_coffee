@@ -7,6 +7,7 @@
 import crypto from 'node:crypto';
 import express from 'express';
 import * as Sentry from '@sentry/node';
+import { loopConfigured, loopRequest } from './loop';
 import { pool, accountsEnabled } from './db';
 import { timedRank } from './orderTiming';
 
@@ -144,6 +145,7 @@ interface UserRow {
   id: string; email: string | null; name: string | null; phone: string | null;
   esb_member_code: string | null; apple_sub: string | null; google_sub: string | null;
   birth_day?: number | null; birth_month?: number | null;
+  phone_country?: string | null; loop_token?: string | null;
 }
 
 const publicUser = (u: UserRow) => ({
@@ -154,6 +156,7 @@ const publicUser = (u: UserRow) => ({
   esbMemberCode: u.esb_member_code,
   providers: [u.apple_sub && 'apple', u.google_sub && 'google'].filter(Boolean),
   birthday: u.birth_day && u.birth_month ? { day: u.birth_day, month: u.birth_month } : null,
+  loyalty: !!u.loop_token,
 });
 
 /**
@@ -359,8 +362,26 @@ accountsRouter.put('/me/birthday', requireUser, handle(async (req, res) => {
     [req.userId, day, month],
   );
   if (!r.rows[0]) { res.status(401).json({ error: true, code: 'UNAUTHORIZED', message: 'Account not found' }); return; }
+  syncBirthdayToLoop(r.rows[0]).catch(() => {});
   res.json({ user: publicUser(r.rows[0]) });
 }));
+
+/**
+ * Copy the birthday to ESB Loop so Loop's birthday vouchers fire. Loop keeps a full date,
+ * so we only update it when Loop already knows the member's birth year.
+ */
+async function syncBirthdayToLoop(u: UserRow) {
+  if (!loopConfigured() || !u.loop_token || !u.birth_day || !u.birth_month) return;
+  try {
+    const p = await loopRequest<any>('GET', '/app/member/identity', { bearer: u.loop_token });
+    const year = String(p?.birthDate || '').match(/(\d{4})/)?.[1];
+    if (!year || year === '1900') return;
+    const birthDate = `${year}-${String(u.birth_month).padStart(2, '0')}-${String(u.birth_day).padStart(2, '0')}`;
+    await loopRequest('POST', '/app/member/update', { bearer: u.loop_token, body: { birthDate } });
+  } catch (err: any) {
+    if (err?.status !== 401) Sentry.captureException(err, { tags: { context: 'loop_birthday' } });
+  }
+}
 
 // DELETE /me — removes the user, their orders and push tokens (ON DELETE CASCADE).
 accountsRouter.delete('/me', requireUser, handle(async (req, res) => {
@@ -400,10 +421,10 @@ accountsRouter.post('/me/push-token', requireUser, savePushToken);
 export { requireUser };
 
 // ─── ESB Loop membership linking (optional) ───
-// The customer proves their phone number with ESB's WhatsApp check: we ask ESB for
-// a code, the app opens WhatsApp with a pre-filled message, the customer sends it,
-// and ESB marks the code VERIFIED with the sender's phone number. Only then do we
-// look up their ESB membership and save it on the account.
+// The customer proves their phone number by sending a pre-filled WhatsApp message.
+// Preferred path (ESB Loop credentials set): Loop's own WhatsApp check, which also
+// returns a member session token, so we can show points, tier and rewards.
+// Fallback: ESB Order's WhatsApp check (phone + member code only).
 const ESB_AUTH_BASE = 'https://eso-api.esb.co.id';
 const ESB_TIMEOUT = 30_000;
 
@@ -422,33 +443,74 @@ async function esbAuthPost(path: string, body: unknown, branch?: string) {
   return data?.data ?? data;
 }
 
-/** "08123…", "+628123…", "8123…" → "628123…" */
-const normalizePhone = (raw: string) => {
+/**
+ * Country code + national number → digits with country code ("62812…", "1301…").
+ * Without a country code, Indonesian forms are assumed ("08…", "+62…", "8…").
+ */
+export const normalizePhone = (raw: string, countryCode?: string | null) => {
   const p = String(raw || '').replace(/[^\d+]/g, '');
-  if (p.startsWith('+62')) return p.slice(1);
+  const cc = String(countryCode || '').replace(/\D/g, '');
+  if (cc) {
+    if (p.startsWith('+')) return p.slice(1);
+    if (p.startsWith(cc) && p.length > cc.length + 6) return p;
+    return cc + p.replace(/^0+/, '');
+  }
+  if (p.startsWith('+')) return p.slice(1);
   if (p.startsWith('62')) return p;
   if (p.startsWith('0')) return `62${p.slice(1)}`;
   return p ? `62${p}` : '';
 };
 
-// Codes we handed out, per user, so a code can only link the account that asked for it.
-const pendingLinks = new Map<string, { otp: string; expires: number }>();
+// Pending checks per user, so a code can only link the account that asked for it.
+type Pending = { via: 'loop'; signature: string; expires: number } | { via: 'esb'; otp: string; expires: number };
+const pendingLinks = new Map<string, Pending>();
 const BRANCH_RE = /^[A-Za-z0-9]{1,10}$/;
+const LINK_TEXT = {
+  id: { request: 'Hai! Saya ingin menghubungkan akun Mindiology saya.', response: 'Verifikasi berhasil. Silakan kembali ke aplikasi Mindiology.' },
+  en: { request: 'Hi! I want to link my Mindiology account.', response: 'Verified. Please go back to the Mindiology app.' },
+};
 
-// POST /me/membership/start { branch }  → { url, expiresAt }
+// POST /me/membership/start { branch, lang }  → { url, expiresAt }
 accountsRouter.post('/me/membership/start', requireUser, handle(async (req, res) => {
   const branch = BRANCH_RE.test(String(req.body?.branch || '')) ? String(req.body.branch) : undefined;
+  const lang = req.body?.lang === 'en' ? 'en' : 'id';
+  if (loopConfigured()) {
+    try {
+      const d = await loopRequest<any>('POST', '/app/whatsapp/generate-otp-v2', {
+        body: {
+          requestText: LINK_TEXT[lang].request, responseText: LINK_TEXT[lang].response,
+          redirectUrl: 'kamarasan://', type: 'FL', language: lang,
+        },
+      });
+      if (!d?.signature || !d?.otpMessageUrl) throw new Error('ESB Loop did not return a verification code');
+      pendingLinks.set(req.userId!, { via: 'loop', signature: String(d.signature), expires: Date.now() + 10 * 60_000 });
+      res.json({ url: d.otpMessageUrl, expiresAt: null });
+      return;
+    } catch (err) {
+      // Loop down or rejecting: fall back to ESB Order's check so linking still works.
+      Sentry.captureException(err, { tags: { context: 'loop_link_start' } });
+    }
+  }
   const d = await esbAuthPost('/customer/whatsapp/generate-otp', {
     requestText: 'Hai! Saya ingin menghubungkan akun Mindiology saya dengan kode verifikasi:',
     responseText: 'Verifikasi berhasil! Silakan kembali ke aplikasi Mindiology.',
     redirectUrl: 'kamarasan://',
   }, branch);
   if (!d?.otp || !d?.otpMessageUrl) throw new Error('ESB did not return a verification code');
-  pendingLinks.set(req.userId!, { otp: String(d.otp), expires: Date.now() + 10 * 60_000 });
+  pendingLinks.set(req.userId!, { via: 'esb', otp: String(d.otp), expires: Date.now() + 10 * 60_000 });
   res.json({ url: d.otpMessageUrl, expiresAt: d.expiresAt ?? null });
 }));
 
-// POST /me/membership/verify { branch }  → { status: PENDING | EXPIRED | VERIFIED, ... }
+/** Look up the member behind a verified phone with ESB Order (code + name), or null. */
+async function esbMemberForPhone(phone: string, countryCode: string, branch?: string) {
+  const national = phone.startsWith(countryCode.replace(/\D/g, '')) ? phone.slice(countryCode.replace(/\D/g, '').length) : phone;
+  const st = await esbAuthPost('/qsv1/membership/check-member-status', { phoneNumber: national, countryCode }, branch);
+  if (String(st?.status).toUpperCase() !== 'REGISTERED') return null;
+  const m = await esbAuthPost('/qsv1/membership', { key: countryCode === '+62' ? phone : `${countryCode}${national}` }, branch);
+  return m?.memberID ? { code: String(m.memberID), name: m?.fullName ? String(m.fullName) : null } : null;
+}
+
+// POST /me/membership/verify { branch }  → { status: PENDING | EXPIRED | VERIFIED, phone, memberCode, name, member }
 accountsRouter.post('/me/membership/verify', requireUser, handle(async (req, res) => {
   const pending = pendingLinks.get(req.userId!);
   if (!pending || pending.expires < Date.now()) {
@@ -456,39 +518,117 @@ accountsRouter.post('/me/membership/verify', requireUser, handle(async (req, res
     res.json({ status: 'EXPIRED' });
     return;
   }
-  const d = await esbAuthPost('/customer/whatsapp/get-status-otp', { otp: pending.otp, appID: 'esoqs' });
-  const status = String(d?.status || 'PENDING').toUpperCase();
-  if (status === 'EXPIRED') { pendingLinks.delete(req.userId!); res.json({ status: 'EXPIRED' }); return; }
-  if (status !== 'VERIFIED') { res.json({ status: 'PENDING' }); return; }
-
-  pendingLinks.delete(req.userId!);
-  const phone = normalizePhone(d.verifiedPhoneNumber);
-  if (!phone) { res.json({ status: 'EXPIRED' }); return; }
   const branch = BRANCH_RE.test(String(req.body?.branch || '')) ? String(req.body.branch) : undefined;
 
-  // Is this phone an ESB member? (No member yet → we still save the verified phone.)
+  let phone = '';
+  let countryCode = '+62';
+  let loopToken: string | null = null;
+  let authkey = '';
+  if (pending.via === 'loop') {
+    const d = await loopRequest<any>('POST', '/app/whatsapp/get-status-otp', { body: { signature: pending.signature, type: 'FL' } });
+    const status = String(d?.status || 'PENDING').toUpperCase();
+    if (status === 'EXPIRED') { pendingLinks.delete(req.userId!); res.json({ status: 'EXPIRED' }); return; }
+    if (status !== 'VERIFIED') { res.json({ status: 'PENDING' }); return; }
+    countryCode = d?.countryCode ? `+${String(d.countryCode).replace(/\D/g, '')}` : '+62';
+    phone = normalizePhone(d?.verifiedPhoneNumber, countryCode);
+    loopToken = d?.accessToken ? String(d.accessToken) : null;
+  } else {
+    const d = await esbAuthPost('/customer/whatsapp/get-status-otp', { otp: pending.otp, appID: 'esoqs' });
+    const status = String(d?.status || 'PENDING').toUpperCase();
+    if (status === 'EXPIRED') { pendingLinks.delete(req.userId!); res.json({ status: 'EXPIRED' }); return; }
+    if (status !== 'VERIFIED') { res.json({ status: 'PENDING' }); return; }
+    if (d?.countryCode) countryCode = `+${String(d.countryCode).replace(/\D/g, '')}`;
+    phone = normalizePhone(d.verifiedPhoneNumber, d?.countryCode ? countryCode : null);
+    authkey = d.authkey || '';
+  }
+  pendingLinks.delete(req.userId!);
+  if (!phone) { res.json({ status: 'EXPIRED' }); return; }
+
+  // Who is this? Loop's own profile first (also gives points), then ESB Order.
   let memberCode: string | null = null;
   let fullName: string | null = null;
-  try {
-    const st = await esbAuthPost('/qsv1/membership/check-member-status', { phoneNumber: phone, countryCode: '+62' }, branch);
-    if (String(st?.status).toUpperCase() === 'REGISTERED') {
-      const m = await esbAuthPost('/qsv1/membership', { key: phone }, branch);
-      memberCode = m?.memberID ? String(m.memberID) : null;
-      fullName = m?.fullName ? String(m.fullName) : null;
+  let birthday: { day: number; month: number } | null = null;
+  if (loopToken) {
+    try {
+      const m = await loopRequest<any>('GET', '/app/member/identity', { bearer: loopToken });
+      if (m?.memberCode) memberCode = String(m.memberCode);
+      fullName = [m?.firstName, m?.lastName].filter(Boolean).join(' ').trim() || null;
+      birthday = parseLoopBirthDate(m?.birthDate);
+    } catch (err: any) {
+      if (err?.status !== 401 && err?.status !== 404) Sentry.captureException(err, { tags: { context: 'loop_identity' } });
     }
-  } catch (err) {
-    Sentry.captureException(err, { tags: { context: 'membership_lookup' } });
+  }
+  if (!memberCode) {
+    try {
+      const m = await esbMemberForPhone(phone, countryCode, branch);
+      if (m) { memberCode = m.code; fullName = fullName || m.name; }
+    } catch (err) {
+      Sentry.captureException(err, { tags: { context: 'membership_lookup' } });
+    }
   }
 
-  await pool!.query(
-    `UPDATE users SET phone = $2, esb_member_code = $3, name = COALESCE(name, $4), updated_at = now() WHERE id = $1`,
-    [req.userId, phone, memberCode, fullName],
+  const r = await pool!.query<UserRow>(
+    `UPDATE users SET phone = $2, phone_country = $3, esb_member_code = $4, loop_token = $5,
+       name = COALESCE(name, $6),
+       birth_day = COALESCE(birth_day, $7), birth_month = COALESCE(birth_month, $8),
+       updated_at = now()
+     WHERE id = $1 RETURNING *`,
+    [req.userId, phone, countryCode, memberCode, loopToken, fullName, birthday?.day ?? null, birthday?.month ?? null],
   );
-  res.json({ status: 'VERIFIED', phone, memberCode, name: fullName, authkey: d.authkey || '' });
+  const u = r.rows[0];
+  res.json({
+    status: 'VERIFIED', phone, countryCode, memberCode, name: fullName, authkey,
+    canJoin: !memberCode && !!loopToken,
+    birthday: u?.birth_day && u?.birth_month ? { day: u.birth_day, month: u.birth_month } : null,
+  });
+}));
+
+/** Loop dates come as "1990-08-28" or "28/08/1990". */
+function parseLoopBirthDate(v: unknown): { day: number; month: number } | null {
+  const s = String(v || '');
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return { day: +m[3], month: +m[2] };
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) return { day: +m[1], month: +m[2] };
+  return null;
+}
+
+// POST /me/membership/join — not a member yet: register this verified phone with ESB Loop.
+accountsRouter.post('/me/membership/join', requireUser, handle(async (req, res) => {
+  const r = await pool!.query<UserRow>('SELECT * FROM users WHERE id = $1', [req.userId]);
+  const u = r.rows[0];
+  if (!u?.phone || !u.loop_token || !loopConfigured()) {
+    res.status(409).json({ error: true, code: 'VERIFY_FIRST', message: 'Verify your phone number first' });
+    return;
+  }
+  if (u.esb_member_code) { res.json({ memberCode: u.esb_member_code }); return; }
+  const cc = u.phone_country || '+62';
+  const national = u.phone.slice(cc.replace(/\D/g, '').length);
+  const parts = String(u.name || req.body?.name || 'Mindiology Member').trim().split(/\s+/);
+  const firstName = parts[0].slice(0, 50);
+  const lastName = (parts.slice(1).join(' ') || '-').slice(0, 50);
+  // Members sign in with WhatsApp; the password is never shown or used by the app.
+  const password = crypto.randomBytes(12).toString('base64url');
+  await loopRequest('POST', '/app/auth/register', {
+    body: { firstName, lastName, countryCode: cc, phoneNumber: national, password },
+  });
+  let memberCode: string | null = null;
+  try {
+    const m = await loopRequest<any>('GET', '/app/member/identity', { bearer: u.loop_token });
+    memberCode = m?.memberCode ? String(m.memberCode) : null;
+  } catch { /* token from before registration may not cover the new member */ }
+  if (!memberCode) {
+    try { memberCode = (await esbMemberForPhone(u.phone, cc))?.code ?? null; } catch { /* ignore */ }
+  }
+  await pool!.query('UPDATE users SET esb_member_code = $2, updated_at = now() WHERE id = $1', [req.userId, memberCode]);
+  res.json({ memberCode, verifyAgain: !memberCode });
 }));
 
 // DELETE /me/membership — unlink (keeps the account and its orders)
 accountsRouter.delete('/me/membership', requireUser, handle(async (req, res) => {
-  await pool!.query(`UPDATE users SET phone = NULL, esb_member_code = NULL, updated_at = now() WHERE id = $1`, [req.userId]);
+  await pool!.query(
+    `UPDATE users SET phone = NULL, phone_country = NULL, esb_member_code = NULL, loop_token = NULL, updated_at = now() WHERE id = $1`,
+    [req.userId],
+  );
   res.json({ unlinked: true });
 }));

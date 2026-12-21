@@ -15,6 +15,8 @@ import crypto from 'node:crypto';
 import { migrate, accountsEnabled } from './db';
 import { accountsRouter, optionalUser, requireUser, savePushToken, recordOrder, updateOrderFromEsb, pushTokensForOrder, type AuthedRequest } from './accounts';
 import { withTimedStatus } from './orderTiming';
+import { loopConfigured, loopCheck } from './loop';
+import { loyaltyRouter } from './loyalty';
 
 const app = express();
 
@@ -770,7 +772,14 @@ async function sendPushForOrder(orderId: string, title: string, body: string) {
 // ═══════════════════════════════════════
 
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', accounts: accountsEnabled() });
+  res.json({ status: 'ok', accounts: accountsEnabled(), loop: loopConfigured() });
+});
+
+// ESB Loop connection check: one signed read-only request, cached 10 minutes.
+// Shows only whether ESB accepted our signature — never keys or member data.
+app.get('/api/loop/check', limiter(10), async (req, res) => {
+  const r = await loopCheck(req.query.force === '1').catch((e: any) => ({ ok: false, message: String(e?.message || e) }));
+  res.status(r.ok ? 200 : 502).json(r);
 });
 
 // ═══════════════════════════════════════
@@ -1025,6 +1034,7 @@ app.get('/delete-account', (_req, res) => {
 
 // Accounts: /auth/apple, /auth/google, /me, /me/orders, /me/push-token
 app.use(accountsRouter);
+app.use(loyaltyRouter);
 
 // Convenience redirect if someone hits the root of the middleware domain.
 app.get('/', (_req, res) => res.redirect(302, '/privacy'));

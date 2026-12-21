@@ -65,6 +65,10 @@ CREATE INDEX IF NOT EXISTS push_tokens_user_idx ON push_tokens (user_id);
 -- 1.0.2: optional birthday (day + month only, no year)
 ALTER TABLE users ADD COLUMN IF NOT EXISTS birth_day smallint;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS birth_month smallint;
+
+-- 1.0.2: ESB Loop member session (from Loop's WhatsApp check) and the phone's country code
+ALTER TABLE users ADD COLUMN IF NOT EXISTS loop_token text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_country text;
 `;
 
 /** Create tables if they don't exist. Safe to run on every start. */
