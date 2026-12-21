@@ -97,6 +97,7 @@ loyaltyRouter.get('/api/loyalty/program', handle(async (_req, res) => {
 
 // ─── GET /me/loyalty → points, tier and progress ───
 const profileCache = new Map<string, { at: number; data: any }>();
+let seenTierShape = false;
 
 loyaltyRouter.get('/me/loyalty', requireUser, handle(async (req, res) => {
   const m = await memberOf(req);
@@ -128,10 +129,23 @@ loyaltyRouter.get('/me/loyalty', requireUser, handle(async (req, res) => {
       remainingVisits: num(t.remainingVisit),
     },
   };
-  if (data.tier.nextName && !(data.tier.nextQualification && data.tier.nextQualification > 0)) {
-    const next = (await loyaltyProgram(m.loop_token).catch(() => DEFAULT_PROGRAM)).tiers
-      .find(x => x.name.toLowerCase() === String(data.tier.nextName).toLowerCase());
-    if (next) data.tier.nextQualification = next.qualification;
+  // Loop's identity often leaves out the next tier; fill it from the tier table.
+  if (!seenTierShape) {
+    seenTierShape = true;
+    console.log('[loyalty] identity tier fields:', Object.keys(t).join(','), '| top-level:', Object.keys(p || {}).join(','));
+  }
+  {
+    const tiers = (await loyaltyProgram(m.loop_token).catch(() => DEFAULT_PROGRAM)).tiers;
+    const lc = (v: unknown) => String(v ?? '').toLowerCase();
+    const i = tiers.findIndex(x => lc(x.name) === lc(data.tier.name));
+    if (!data.tier.nextName && i >= 0 && tiers[i + 1]) data.tier.nextName = tiers[i + 1].name;
+    if (data.tier.nextName && !(data.tier.nextQualification && data.tier.nextQualification > 0)) {
+      const next = tiers.find(x => lc(x.name) === lc(data.tier.nextName));
+      if (next) data.tier.nextQualification = next.qualification;
+    }
+    if (data.tier.spent == null && data.tier.remainingSpend != null && data.tier.nextQualification) {
+      data.tier.spent = Math.max(0, data.tier.nextQualification - data.tier.remainingSpend);
+    }
   }
   if (data.memberCode && data.memberCode !== m.esb_member_code) {
     await pool!.query('UPDATE users SET esb_member_code = $2 WHERE id = $1', [m.id, data.memberCode]).catch(() => {});
