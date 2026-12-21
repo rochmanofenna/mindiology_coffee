@@ -43,7 +43,16 @@ async function asMember<T>(m: Member, method: 'GET' | 'POST', path: string, opts
   }
 }
 
-const num = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v));
+/** Numbers from Loop may arrive as strings, sometimes formatted ("Rp2.000.000", "2,000,000.00", "0,00"). */
+const num = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  let s = String(v).replace(/[^\d.,-]/g, '');
+  if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s) || /^-?\d+,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); // 2.000.000 / 0,00
+  else s = s.replace(/,/g, '');                                                                                          // 2,000,000.00
+  const n = Number(s);
+  return s !== '' && Number.isFinite(n) ? n : null;
+};
 
 // ─── GET /api/loyalty/program → how points and tiers work (public) ───
 // Defaults are the rules read in the Loop CMS on 2026-12-21. Tiers are refreshed from
@@ -132,7 +141,8 @@ loyaltyRouter.get('/me/loyalty', requireUser, handle(async (req, res) => {
   // Loop's identity often leaves out the next tier; fill it from the tier table.
   if (!seenTierShape) {
     seenTierShape = true;
-    console.log('[loyalty] identity tier fields:', Object.keys(t).join(','), '| top-level:', Object.keys(p || {}).join(','));
+    const pick = (k: string) => `${k}=${JSON.stringify(t[k])}`;
+    console.log('[loyalty] identity tier:', Object.keys(t).join(','), '|', ['currentTierName', 'nextTierName', 'currentSpendingAmount', 'remainingSpendingAmount', 'nextQualification', 'currentVisit', 'remainingVisit'].map(pick).join(' '));
   }
   {
     const tiers = (await loyaltyProgram(m.loop_token).catch(() => DEFAULT_PROGRAM)).tiers;
@@ -146,6 +156,7 @@ loyaltyRouter.get('/me/loyalty', requireUser, handle(async (req, res) => {
     if (data.tier.spent == null && data.tier.remainingSpend != null && data.tier.nextQualification) {
       data.tier.spent = Math.max(0, data.tier.nextQualification - data.tier.remainingSpend);
     }
+    if (data.tier.spent == null && data.tier.nextQualification) data.tier.spent = 0;
   }
   if (data.memberCode && data.memberCode !== m.esb_member_code) {
     await pool!.query('UPDATE users SET esb_member_code = $2 WHERE id = $1', [m.id, data.memberCode]).catch(() => {});
