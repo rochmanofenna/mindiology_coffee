@@ -771,6 +771,19 @@ async function sendPushForOrder(orderId: string, title: string, body: string) {
 // HEALTH CHECK
 // ═══════════════════════════════════════
 
+// "Back to the app" page: Loop's WhatsApp message links here after verification.
+app.get('/open-app', (_req, res) => {
+  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'");
+  res.type('html').send(`<!doctype html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Mindiology</title>
+<style>body{font-family:-apple-system,system-ui,sans-serif;background:#F6F3EC;color:#10211E;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;text-align:center;padding:24px}
+a{display:inline-block;margin-top:18px;background:#0C6B61;color:#fff;text-decoration:none;padding:14px 26px;border-radius:14px;font-weight:600}</style></head>
+<body><div><h1 style="font-size:22px">Nomor terverifikasi · Number verified</h1>
+<p>Kembali ke aplikasi Mindiology · Go back to the Mindiology app</p>
+<a href="kamarasan://">Buka Mindiology · Open Mindiology</a></div>
+<script>setTimeout(function(){location.href='kamarasan://'},300)</script></body></html>`);
+});
+
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', accounts: accountsEnabled(), loop: loopConfigured() });
 });
