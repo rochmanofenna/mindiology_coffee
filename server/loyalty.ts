@@ -9,9 +9,28 @@ import { loopConfigured, loopRequest, LoopError } from './loop';
 
 export const loyaltyRouter = express.Router();
 
+// Recent loyalty events for diagnosis (no tokens, no phone numbers). Read at GET /admin/loyalty-debug.
+const diag: Array<Record<string, unknown>> = [];
+const note = (e: Record<string, unknown>) => { diag.unshift({ at: new Date().toISOString(), ...e }); diag.length = Math.min(diag.length, 30); };
+const isAdmin = (req: express.Request) => {
+  const secret = process.env.ADMIN_TOKEN || '';
+  const given = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  return secret.length >= 16 && given === secret;
+};
+/** Expiry of a JWT-shaped token, without exposing the token. */
+const tokenExpiry = (tok: string | null) => {
+  try {
+    const part = String(tok || '').split('.')[1];
+    if (!part) return tok ? 'not a JWT' : null;
+    const claims = JSON.parse(Buffer.from(part.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+    return claims.exp ? new Date(claims.exp * 1000).toISOString() : 'no exp';
+  } catch { return 'unreadable'; }
+};
+
 const handle = (fn: (req: AuthedRequest, res: express.Response) => Promise<void>) =>
   (req: AuthedRequest, res: express.Response) => {
     fn(req, res).catch((err: any) => {
+      note({ path: req.path, error: String(err?.message || err).slice(0, 200), status: err?.status ?? null, body: err?.body ? JSON.stringify(err.body).slice(0, 300) : null });
       if (err instanceof LoopError && err.status >= 400 && err.status < 500) {
         res.status(err.status === 401 ? 409 : 400).json({ error: true, code: err.status === 401 ? 'RELINK' : 'LOOP_REJECTED', message: err.message });
         return;
@@ -36,6 +55,7 @@ async function asMember<T>(m: Member, method: 'GET' | 'POST', path: string, opts
     return await loopRequest<T>(method, path, { ...opts, bearer: m.loop_token });
   } catch (err: any) {
     if (err?.status === 401) {
+      note({ path, event: 'Loop rejected the member session; cleared it', tokenExpiry: tokenExpiry(m.loop_token) });
       await pool!.query('UPDATE users SET loop_token = NULL WHERE id = $1', [m.id]).catch(() => {});
       profileCache.delete(m.id);
     }
@@ -139,6 +159,7 @@ loyaltyRouter.get('/me/loyalty', requireUser, handle(async (req, res) => {
     },
   };
   // Loop's identity often leaves out the next tier; fill it from the tier table.
+  note({ path: '/me/loyalty', tier: Object.fromEntries(['currentTierName', 'nextTierName', 'currentSpendingAmount', 'remainingSpendingAmount', 'nextQualification', 'currentVisit', 'remainingVisit'].map(k => [k, t[k]])), tierKeys: Object.keys(t), tokenExpiry: tokenExpiry(m.loop_token) });
   if (!seenTierShape) {
     seenTierShape = true;
     const pick = (k: string) => `${k}=${JSON.stringify(t[k])}`;
@@ -276,4 +297,16 @@ loyaltyRouter.get('/api/promos', handle(async (_req, res) => {
     .map(b => ({ id: String(b.bannerID), title: String(b.title || ''), body: plain(b.bannerDesc).slice(0, 400), imageUrl: b.bannerImageURL, endDate: b.endDate || null }));
   promoCache = { at: now, data };
   res.json({ data });
+}));
+
+// GET /admin/loyalty-debug  (Authorization: Bearer <ADMIN_TOKEN>)
+loyaltyRouter.get('/admin/loyalty-debug', handle(async (req, res) => {
+  if (!isAdmin(req)) { res.status(401).json({ error: true, message: 'Not allowed' }); return; }
+  const linked = pool ? (await pool.query<{ loop_token: string | null; esb_member_code: string | null }>(
+    'SELECT loop_token, esb_member_code FROM users WHERE esb_member_code IS NOT NULL OR loop_token IS NOT NULL')).rows : [];
+  res.json({
+    loopConfigured: loopConfigured(),
+    linkedMembers: linked.map(r => ({ memberCode: r.esb_member_code, hasLoopSession: !!r.loop_token, sessionExpiry: tokenExpiry(r.loop_token) })),
+    recent: diag,
+  });
 }));
