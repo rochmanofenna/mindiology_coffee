@@ -174,6 +174,21 @@ loyaltyRouter.get('/me/loyalty', requireUser, handle(async (req, res) => {
       const next = tiers.find(x => lc(x.name) === lc(data.tier.nextName));
       if (next) data.tier.nextQualification = next.qualification;
     }
+    // Loop reports currentSpendingAmount = 2,000,000 with remainingSpendingAmount = 0 for a
+    // brand-new White member aiming at Silver (Rp 2,000,000), so "current" can be the amount
+    // still needed rather than spend so far. A member who had really spent the target would
+    // already be in the next tier, so read it that way when it reaches the target.
+    {
+      const target = data.tier.nextQualification;
+      const cur = data.tier.spent;
+      if (target && target > 0 && cur != null && cur >= target) {
+        const left = Math.min(cur, target);
+        data.tier.spent = target - left;
+        data.tier.remainingSpend = left;
+      } else if (target && target > 0 && cur != null && !(data.tier.remainingSpend && data.tier.remainingSpend > 0)) {
+        data.tier.remainingSpend = Math.max(0, target - cur);
+      }
+    }
     if (data.tier.spent == null && data.tier.remainingSpend != null && data.tier.nextQualification) {
       data.tier.spent = Math.max(0, data.tier.nextQualification - data.tier.remainingSpend);
     }
@@ -182,6 +197,7 @@ loyaltyRouter.get('/me/loyalty', requireUser, handle(async (req, res) => {
   if (data.memberCode && data.memberCode !== m.esb_member_code) {
     await pool!.query('UPDATE users SET esb_member_code = $2 WHERE id = $1', [m.id, data.memberCode]).catch(() => {});
   }
+  note({ path: '/me/loyalty', sent: data.tier });
   profileCache.set(m.id, { at: Date.now(), data });
   res.json(data);
 }));
