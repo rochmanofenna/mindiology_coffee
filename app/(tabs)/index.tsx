@@ -102,13 +102,19 @@ export default function HomeScreen() {
   const switchOutlet = useSwitchOutlet();
   const { profile: loyalty } = useLoyalty();
 
-  // Progress to the next tier (by spend, else by visits)
+  // Progress to the next tier. Loop's own site words it "Spend Rp2.000.000 to reach Silver":
+  // the target is nextQualification; "remaining" can come back 0, so derive it when needed.
   const tier = loyalty?.tier;
+  const spendTarget = tier?.nextQualification && tier.nextQualification > 0
+    ? tier.nextQualification
+    : tier?.spent != null && tier?.remainingSpend != null && tier.spent + tier.remainingSpend > 0 ? tier.spent + tier.remainingSpend : null;
+  const spentSoFar = tier?.spent ?? 0;
+  const spendLeft = spendTarget != null
+    ? (tier?.remainingSpend && tier.remainingSpend > 0 ? tier.remainingSpend : Math.max(0, spendTarget - spentSoFar))
+    : null;
   const tierProgress = (() => {
     if (!tier?.nextName) return tier?.name ? 1 : null;
-    if (tier.remainingSpend != null && tier.spent != null && tier.spent + tier.remainingSpend > 0) {
-      return Math.min(1, Math.max(0.03, tier.spent / (tier.spent + tier.remainingSpend)));
-    }
+    if (spendTarget) return Math.min(1, Math.max(0.03, spentSoFar / spendTarget));
     if (tier.remainingVisits != null && tier.visits != null && tier.visits + tier.remainingVisits > 0) {
       return Math.min(1, Math.max(0.03, tier.visits / (tier.visits + tier.remainingVisits)));
     }
@@ -116,8 +122,8 @@ export default function HomeScreen() {
   })();
   const tierLine = !tier?.nextName
     ? (tier?.name ? t('home.tierTop') : '')
-    : tier.remainingSpend != null && tier.remainingSpend > 0
-      ? t('home.tierProgress', { amount: Math.round(tier.remainingSpend).toLocaleString('id-ID'), tier: tier.nextName })
+    : spendLeft != null && spendLeft > 0
+      ? t('home.tierProgress', { amount: Math.round(spendLeft).toLocaleString('id-ID'), tier: tier.nextName })
       : tier.remainingVisits != null && tier.remainingVisits > 0
         ? t('home.tierVisits', { n: tier.remainingVisits, tier: tier.nextName })
         : '';
