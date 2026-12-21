@@ -479,7 +479,8 @@ accountsRouter.post('/me/membership/start', requireUser, handle(async (req, res)
       const d = await loopRequest<any>('POST', '/app/whatsapp/generate-otp-v2', {
         body: {
           requestText: LINK_TEXT[lang].request, responseText: LINK_TEXT[lang].response,
-          redirectUrl: 'kamarasan://', type: 'FL', language: lang,
+          // Loop rejects app links (500 on "kamarasan://"): use our https page that opens the app.
+        redirectUrl: `${process.env.PUBLIC_BASE_URL || 'https://mindiologycoffee-production.up.railway.app'}/open-app`, type: 'FL', language: lang,
         },
       });
       if (!d?.signature || !d?.otpMessageUrl) throw new Error('ESB Loop did not return a verification code');
@@ -488,6 +489,7 @@ accountsRouter.post('/me/membership/start', requireUser, handle(async (req, res)
       return;
     } catch (err) {
       // Loop down or rejecting: fall back to ESB Order's check so linking still works.
+      console.warn('[membership] Loop start failed, using ESB Order check:', (err as any)?.status, (err as any)?.message);
       Sentry.captureException(err, { tags: { context: 'loop_link_start' } });
     }
   }

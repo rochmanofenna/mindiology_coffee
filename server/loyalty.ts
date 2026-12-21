@@ -45,6 +45,56 @@ async function asMember<T>(m: Member, method: 'GET' | 'POST', path: string, opts
 
 const num = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v));
 
+// ─── GET /api/loyalty/program → how points and tiers work (public) ───
+// Defaults are the rules read in the Loop CMS on 2026-12-21. Tiers are refreshed from
+// Loop's tier list when it answers; anything Loop doesn't send keeps the default.
+type ProgramTier = { name: string; level: number; qualification: number; checkpoint: number | null; multiplier: number };
+const DEFAULT_PROGRAM = {
+  earn: { spend: 1000, points: 1, basis: 'subtotal' as const },
+  welcomeBonus: 20,
+  completionBonus: 5,
+  expiry: 'endOfYear' as const,
+  tiers: [
+    { name: 'White', level: 1, qualification: 0, checkpoint: null, multiplier: 1 },
+    { name: 'Silver', level: 2, qualification: 2_000_000, checkpoint: 2_500_000, multiplier: 1.25 },
+    { name: 'Gold', level: 3, qualification: 5_000_000, checkpoint: 5_500_000, multiplier: 1.5 },
+    { name: 'Black', level: 4, qualification: 10_000_000, checkpoint: 10_500_000, multiplier: 2 },
+  ] as ProgramTier[],
+};
+let programCache: { at: number; data: typeof DEFAULT_PROGRAM & { source: 'loop' | 'default' } } | null = null;
+
+export async function loyaltyProgram(bearer?: string | null) {
+  if (programCache && Date.now() - programCache.at < 10 * 60_000) return programCache.data;
+  let tiers: ProgramTier[] | null = null;
+  if (loopConfigured()) {
+    for (const b of [undefined, bearer || undefined]) {
+      try {
+        const raw = await loopRequest<any>('GET', '/app/tier-benefit/tier-list', { bearer: b });
+        const list: any[] = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : Array.isArray(raw?.tiers) ? raw.tiers : [];
+        const mapped = list.map((t, i) => ({
+          name: String(t.name || t.tierName || ''),
+          level: num(t.level) ?? i + 1,
+          qualification: num(t.qualificationAmount ?? t.qualification) ?? NaN,
+          checkpoint: num(t.checkPointAmount ?? t.checkpointAmount),
+          multiplier: num(t.multiplier) ?? 1,
+        })).filter(t => t.name && Number.isFinite(t.qualification));
+        if (mapped.length) { tiers = mapped.sort((a, b) => a.level - b.level); break; }
+      } catch (err: any) {
+        console.log('[loyalty] tier-list unavailable:', err?.message || err);
+      }
+      if (!bearer) break;
+    }
+  }
+  const data = { ...DEFAULT_PROGRAM, tiers: tiers ?? DEFAULT_PROGRAM.tiers, source: (tiers ? 'loop' : 'default') as 'loop' | 'default' };
+  // Keep Loop's answer 10 minutes; retry a fallback after 2.
+  programCache = { at: tiers || !loopConfigured() ? Date.now() : Date.now() - 8 * 60_000, data };
+  return data;
+}
+
+loyaltyRouter.get('/api/loyalty/program', handle(async (_req, res) => {
+  res.json(await loyaltyProgram());
+}));
+
 // ─── GET /me/loyalty → points, tier and progress ───
 const profileCache = new Map<string, { at: number; data: any }>();
 
@@ -78,6 +128,11 @@ loyaltyRouter.get('/me/loyalty', requireUser, handle(async (req, res) => {
       remainingVisits: num(t.remainingVisit),
     },
   };
+  if (data.tier.nextName && !(data.tier.nextQualification && data.tier.nextQualification > 0)) {
+    const next = (await loyaltyProgram(m.loop_token).catch(() => DEFAULT_PROGRAM)).tiers
+      .find(x => x.name.toLowerCase() === String(data.tier.nextName).toLowerCase());
+    if (next) data.tier.nextQualification = next.qualification;
+  }
   if (data.memberCode && data.memberCode !== m.esb_member_code) {
     await pool!.query('UPDATE users SET esb_member_code = $2 WHERE id = $1', [m.id, data.memberCode]).catch(() => {});
   }
