@@ -488,6 +488,7 @@ accountsRouter.post('/me/membership/start', requireUser, handle(async (req, res)
       return;
     } catch (err) {
       // Loop down or rejecting: fall back to ESB Order's check so linking still works.
+      console.warn('[membership] Loop start failed, using ESB Order check:', (err as any)?.status, (err as any)?.message);
       Sentry.captureException(err, { tags: { context: 'loop_link_start' } });
     }
   }

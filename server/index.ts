@@ -15,7 +15,7 @@ import crypto from 'node:crypto';
 import { migrate, accountsEnabled } from './db';
 import { accountsRouter, optionalUser, requireUser, savePushToken, recordOrder, updateOrderFromEsb, pushTokensForOrder, type AuthedRequest } from './accounts';
 import { withTimedStatus } from './orderTiming';
-import { loopConfigured, loopCheck } from './loop';
+import { loopConfigured, loopCheck, loopPostCheck } from './loop';
 import { loyaltyRouter } from './loyalty';
 
 const app = express();
@@ -778,7 +778,9 @@ app.get('/api/health', (_req, res) => {
 // ESB Loop connection check: one signed read-only request, cached 10 minutes.
 // Shows only whether ESB accepted our signature — never keys or member data.
 app.get('/api/loop/check', limiter(10), async (req, res) => {
-  const r = await loopCheck(req.query.force === '1').catch((e: any) => ({ ok: false, message: String(e?.message || e) }));
+  const r: any = req.query.post === '1'
+    ? await loopPostCheck()
+    : await loopCheck(req.query.force === '1').catch((e: any) => ({ ok: false, message: String(e?.message || e) }));
   res.status(r.ok ? 200 : 502).json(r);
 });
 
