@@ -103,13 +103,18 @@ export async function loopRequest<T = any>(
 let lastCheck: { at: number; result: { ok: boolean; status?: number; mode?: UrlMode; message?: string } } | null = null;
 
 /** Signed POST probe (read-only: asks whether a dummy number is a member). */
-export async function loopPostCheck(kind: 'phone' | 'otp' = 'phone') {
+export async function loopPostCheck(kind: 'phone' | 'otp' = 'phone', variant: { v?: string; redirect?: string; lang?: string } = {}) {
   if (!loopConfigured()) return { ok: false, message: 'not configured' };
   try {
     const d = kind === 'otp'
       // Creates an unused WhatsApp code (expires on its own); shows whether linking can start.
-      ? await loopRequest<any>('POST', '/app/whatsapp/generate-otp-v2', {
-          body: { requestText: 'Hai! Saya ingin menghubungkan akun Mindiology saya.', responseText: 'Verifikasi berhasil.', redirectUrl: 'kamarasan://', type: 'FL', language: 'id' },
+      ? await loopRequest<any>('POST', variant.v === '1' ? '/app/whatsapp/generate-otp' : '/app/whatsapp/generate-otp-v2', {
+          body: {
+            requestText: 'Hai! Saya ingin menghubungkan akun Mindiology saya.', responseText: 'Verifikasi berhasil.',
+            ...(variant.redirect === 'none' ? {} : { redirectUrl: variant.redirect === 'https' ? 'https://mindiologycoffee-production.up.railway.app/' : 'kamarasan://' }),
+            type: 'FL',
+            ...(variant.lang === 'none' ? {} : { language: 'id' }),
+          },
         }).then(x => ({ status: x?.otpMessageUrl ? 'URL_OK' : 'NO_URL' }))
       : await loopRequest<any>('POST', '/app/auth/validate-phone-number', { body: { countryCode: '+62', phoneNumber: '81200000000' } });
     return { ok: true, bodyMode, status: d?.status ?? null };

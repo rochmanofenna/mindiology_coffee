@@ -779,7 +779,9 @@ app.get('/api/health', (_req, res) => {
 // Shows only whether ESB accepted our signature — never keys or member data.
 app.get('/api/loop/check', limiter(10), async (req, res) => {
   const r: any = req.query.post === '1' || req.query.post === 'otp'
-    ? await loopPostCheck(req.query.post === 'otp' ? 'otp' : 'phone')
+    ? await loopPostCheck(req.query.post === 'otp' ? 'otp' : 'phone', {
+        v: String(req.query.v || ''), redirect: String(req.query.redirect || ''), lang: String(req.query.lang || ''),
+      })
     : await loopCheck(req.query.force === '1').catch((e: any) => ({ ok: false, message: String(e?.message || e) }));
   res.status(r.ok ? 200 : 502).json(r);
 });
