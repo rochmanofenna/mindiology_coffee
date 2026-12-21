@@ -155,6 +155,7 @@ function AppNavigator() {
         <Stack.Screen name="saved-locations" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="payment-methods" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="birthday" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="rewards" options={{ animation: 'slide_from_right' }} />
       </Stack>
     </>
   );

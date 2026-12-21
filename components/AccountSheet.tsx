@@ -48,10 +48,11 @@ export function AccountSheet({ visible, onClose }: { visible: boolean; onClose: 
   const birthday = user?.birthday ? `${user.birthday.day} ${MONTHS[lang][user.birthday.month - 1]}` : t('account.add');
 
   const memberRows: Row[] = [
+    { label: 'account.rewards', icon: 'gift-outline', route: '/rewards', show: !!user?.esbLinked && serverLinked },
     { label: 'profile.memberBarcode', icon: 'barcode-outline', route: '/barcode', show: !!user?.esbLinked },
     { label: 'profile.linkMembership', icon: 'card-outline', route: '/link-membership', show: !!user && serverLinked && !user.esbLinked },
     { label: 'common.orderHistory', icon: 'receipt-outline', route: '/(tabs)/order', show: true },
-    { label: 'account.birthday', icon: 'gift-outline', route: '/birthday', value: birthday, show: !!user },
+    { label: 'account.birthday', icon: 'calendar-number-outline', route: '/birthday', value: birthday, show: !!user },
   ];
   const appRows: Row[] = [
     { label: 'home.reservation', icon: 'calendar-outline', route: '/reservation', show: CONFIG.RESERVATIONS_ENABLED },

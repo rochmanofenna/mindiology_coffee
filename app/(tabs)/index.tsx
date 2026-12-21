@@ -3,7 +3,7 @@
 import { useRef, useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, Image,
-  Animated, RefreshControl, Modal, TextInput,
+  Animated, RefreshControl, Modal, TextInput, Alert, Dimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { CONFIG } from '@/constants/config';
@@ -24,11 +24,15 @@ import { useLang, type StringKey } from '@/i18n';
 import { AccountSheet } from '@/components/AccountSheet';
 import { OutletCard } from '@/components/OutletCard';
 import { useSwitchOutlet } from '@/utils/useSwitchOutlet';
+import { useLoyalty } from '@/utils/useLoyalty';
+import { getPromos, type Promo } from '@/services/api';
 
 const SHORT_MONTHS = {
   id: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'],
   en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
 };
+
+const PROMO_W = Math.min(320, Dimensions.get('window').width - 56);
 
 function greetingKey(h: number): StringKey {
   if (h < 11) return 'home.greet.morning';
@@ -96,6 +100,33 @@ export default function HomeScreen() {
   const { quickAdd } = useCart();
   const { loading, error, allItems, branch, reload, currentBranchCode, isOpen, todayHours, opensLabel } = useBranch();
   const switchOutlet = useSwitchOutlet();
+  const { profile: loyalty } = useLoyalty();
+
+  // Progress to the next tier (by spend, else by visits)
+  const tier = loyalty?.tier;
+  const tierProgress = (() => {
+    if (!tier?.nextName) return tier?.name ? 1 : null;
+    if (tier.remainingSpend != null && tier.spent != null && tier.spent + tier.remainingSpend > 0) {
+      return Math.min(1, Math.max(0.03, tier.spent / (tier.spent + tier.remainingSpend)));
+    }
+    if (tier.remainingVisits != null && tier.visits != null && tier.visits + tier.remainingVisits > 0) {
+      return Math.min(1, Math.max(0.03, tier.visits / (tier.visits + tier.remainingVisits)));
+    }
+    return null;
+  })();
+  const tierLine = !tier?.nextName
+    ? (tier?.name ? t('home.tierTop') : '')
+    : tier.remainingSpend != null && tier.remainingSpend > 0
+      ? t('home.tierProgress', { amount: Math.round(tier.remainingSpend).toLocaleString('id-ID'), tier: tier.nextName })
+      : tier.remainingVisits != null && tier.remainingVisits > 0
+        ? t('home.tierVisits', { n: tier.remainingVisits, tier: tier.nextName })
+        : '';
+
+  // Promotions from ESB Loop (Loop CMS → Content & Promotions → Banners)
+  const [promos, setPromos] = useState<Promo[]>([]);
+  useEffect(() => {
+    getPromos().then(r => setPromos(r.data || [])).catch(() => {});
+  }, []);
 
   // Chef picks, falling back to items that have photos
   const available = allItems.filter(i => !i.soldOut);
@@ -207,27 +238,47 @@ export default function HomeScreen() {
 
   // ---------- Member card: what it shows depends on how far the account goes ----------
   const memberCard = user?.esbLinked ? (
-    <TouchableOpacity style={styles.memberCard} activeOpacity={0.9} onPress={tap(() => router.push('/barcode' as any))}>
+    <View style={styles.memberCard}>
       <View style={styles.memberTop}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.memberEyebrow}>{t('home.memberTitle')}</Text>
-          {user.points > 0 ? (
+          <Text style={styles.memberEyebrow}>
+            {loyalty?.available && loyalty.tier?.name ? loyalty.tier.name : t('home.memberTitle')}
+          </Text>
+          {loyalty?.available ? (
             <Text style={styles.memberPoints}>
-              {user.points.toLocaleString('id-ID')} <Text style={styles.memberPointsUnit}>{t('home.points')}</Text>
+              {(loyalty.points ?? 0).toLocaleString('id-ID')} <Text style={styles.memberPointsUnit}>{t('home.points')}</Text>
             </Text>
           ) : (
             <Text style={styles.memberHeadline}>{t('home.memberLinked')}</Text>
           )}
         </View>
-        <View style={styles.memberIcon}>
+        <TouchableOpacity style={styles.memberIcon} onPress={tap(() => router.push('/barcode' as any))} accessibilityLabel={t('home.memberCard')}>
           <Ionicons name="barcode-outline" size={22} color={Colors.greenDeep} />
+        </TouchableOpacity>
+      </View>
+      {loyalty?.available && tierProgress != null && (
+        <View style={styles.memberBar}>
+          <View style={[styles.memberBarFill, { width: `${Math.round(tierProgress * 100)}%` }]} />
         </View>
-      </View>
+      )}
       <View style={styles.memberBottom}>
-        <Text style={styles.memberSub}>{user.memberCode ? t('profile.memberCode', { code: user.memberCode }) : ''}</Text>
-        <Text style={styles.memberLink}>{t('home.memberCard')} ›</Text>
+        <Text style={styles.memberSub} numberOfLines={1}>
+          {loyalty?.available
+            ? tierLine
+            : loyalty?.reason === 'relink'
+              ? t('home.refreshMember')
+              : user.memberCode ? t('profile.memberCode', { code: user.memberCode }) : ''}
+        </Text>
+        <TouchableOpacity
+          onPress={tap(() => router.push((loyalty && !loyalty.available && loyalty.reason === 'relink' ? '/link-membership' : '/rewards') as any))}
+          hitSlop={10}
+        >
+          <Text style={styles.memberLink}>
+            {loyalty && !loyalty.available && loyalty.reason === 'relink' ? t('rewards.verify') : t('home.rewards')} ›
+          </Text>
+        </TouchableOpacity>
       </View>
-    </TouchableOpacity>
+    </View>
   ) : user && serverLinked ? (
     <TouchableOpacity style={styles.memberCard} activeOpacity={0.9} onPress={tap(() => router.push('/link-membership' as any))}>
       <Text style={styles.memberEyebrow}>{t('home.memberTitle')}</Text>
@@ -329,6 +380,34 @@ export default function HomeScreen() {
       )}
 
       <Animated.View style={{ opacity: fade }}>
+        {/* ── Promotions (only when Loop has active banners) ── */}
+        {promos.length > 0 && (
+          <View style={styles.section}>
+            <View style={styles.sectionHead}>
+              <Text style={styles.sectionTitle}>{t('home.promos')}</Text>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.recScroll}
+              snapToInterval={PROMO_W + 12} decelerationRate="fast">
+              {promos.map(p => (
+                <TouchableOpacity
+                  key={p.id}
+                  style={styles.promoCard}
+                  activeOpacity={0.9}
+                  onPress={tap(() => Alert.alert(p.title, p.body || undefined))}
+                  accessibilityLabel={p.title}
+                >
+                  <Image source={{ uri: p.imageUrl }} style={styles.promoImg} />
+                  {!!p.title && (
+                    <View style={styles.promoCaption}>
+                      <Text style={styles.promoTitle} numberOfLines={1}>{p.title}</Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+
         {/* ── Order again ── */}
         {pastOrders.length > 0 && (
           <View style={styles.section}>
@@ -518,6 +597,17 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.gold, justifyContent: 'center',
   },
   memberCtaText: { fontFamily: Font.semibold, fontSize: 14, color: Colors.greenDeep },
+  memberBar: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden', marginTop: 10 },
+  memberBarFill: { height: '100%', borderRadius: 3, backgroundColor: Colors.gold },
+
+  // Promotions
+  promoCard: { width: PROMO_W, height: PROMO_W * 0.5, borderRadius: 20, overflow: 'hidden', backgroundColor: Colors.parchment },
+  promoImg: { width: '100%', height: '100%', resizeMode: 'cover' },
+  promoCaption: {
+    position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 14, paddingVertical: 10,
+    backgroundColor: 'rgba(6,46,42,0.62)',
+  },
+  promoTitle: { fontFamily: Font.semibold, fontSize: 14, color: '#FFFFFF' },
 
   // Order again
   againList: { paddingHorizontal: 20, gap: 10 },

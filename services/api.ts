@@ -469,13 +469,55 @@ export const putMyBirthday = (day: number | null, month: number | null): Promise
   api('/me/birthday', { method: 'PUT', body: { day, month } });
 
 // ESB Loop membership linking (verified with ESB's WhatsApp check)
-export const startMembershipLink = (branch: string): Promise<{ url: string; expiresAt: string | null }> =>
-  api('/me/membership/start', { body: { branch } });
+export const startMembershipLink = (branch: string, lang?: 'id' | 'en'): Promise<{ url: string; expiresAt: string | null }> =>
+  api('/me/membership/start', { body: { branch, lang } });
 
 export interface MembershipVerifyResult {
   status: 'PENDING' | 'EXPIRED' | 'VERIFIED';
   phone?: string; memberCode?: string | null; name?: string | null; authkey?: string;
+  /** Verified, not a member yet: the app can offer to join. */
+  canJoin?: boolean;
+  birthday?: { day: number; month: number } | null;
 }
+/** Register the verified phone as a new ESB Loop member. */
+export const joinMembership = (): Promise<{ memberCode: string | null; verifyAgain?: boolean }> =>
+  api('/me/membership/join', { body: {} });
+
+// ─── Loyalty (ESB Loop through our server) ───
+export interface LoyaltyProfile {
+  linked: boolean;
+  available?: boolean;
+  reason?: 'relink' | 'unavailable';
+  memberCode?: string | null;
+  name?: string | null;
+  points?: number;
+  tier?: {
+    name: string | null; level: number | null; iconUrl: string | null; nextName: string | null;
+    spent: number | null; remainingSpend: number | null; nextQualification: number | null;
+    visits: number | null; remainingVisits: number | null;
+  };
+}
+export const getLoyalty = (fresh = false): Promise<LoyaltyProfile> => api(`/me/loyalty${fresh ? '?fresh=1' : ''}`);
+
+export interface Reward { code: string; name: string; imageUrl: string | null; pointCost: number; discountAmount: number | null; endDate: string | null; stock: number | null }
+export const getRewards = (): Promise<{ data: Reward[] }> => api('/me/rewards');
+export const redeemReward = (code: string): Promise<{ voucherCode: string | null }> => api('/me/rewards/redeem', { body: { code } });
+
+export interface MemberVoucher { code: string; name: string; imageUrl: string | null; expiredDate: string | null; status: string }
+export const getMyVouchers = (): Promise<{ data: MemberVoucher[] }> => api('/me/vouchers');
+export const activateVoucher = (code: string) => api('/me/vouchers/activate', { body: { code } });
+
+/** Member vouchers/benefits usable in an app order at this outlet. */
+export interface CheckoutVoucher {
+  kind: 'voucher' | 'benefit'; type: 'amount' | 'item'; code: string; title: string;
+  discount: number | null; minimumSpending: number; expiredAt: string;
+  itemCode?: string; itemName?: string;
+}
+export const getCheckoutVouchers = (branch: string): Promise<{ data: CheckoutVoucher[] }> =>
+  api(`/me/checkout-vouchers?branch=${encodeURIComponent(branch)}`);
+
+export interface Promo { id: string; title: string; body: string; imageUrl: string; endDate: string | null }
+export const getPromos = (): Promise<{ data: Promo[] }> => api('/api/promos');
 export const verifyMembershipLink = (branch: string): Promise<MembershipVerifyResult> =>
   api('/me/membership/verify', { body: { branch } });
 

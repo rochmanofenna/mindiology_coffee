@@ -29,7 +29,7 @@ import { useCart, unitPrice, missingChoice, type CartItem } from '@/context/Cart
 import { useLang, type StringKey } from '@/i18n';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth, isSocialLogin } from '@/context/AuthContext';
-import { saveOrder, calculateTotal, getPromotions, checkItems, validatePromoPayment, checkDeliveryDistance, getCourierCost, createCashierOrder } from '@/services/api';
+import { saveOrder, calculateTotal, getPromotions, checkItems, validatePromoPayment, checkDeliveryDistance, getCourierCost, createCashierOrder, getCheckoutVouchers, type CheckoutVoucher } from '@/services/api';
 // Google Places autocomplete built inline — avoids broken react-native-uuid dep
 import QRCode from 'react-native-qrcode-svg';
 import { useOrder } from '@/context/OrderContext';
@@ -177,7 +177,7 @@ const ORDER_MODES: { key: OrderMode; label: string; icon: string }[] = [
 export default function CartScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, serverLinked } = useAuth();
   const { t } = useLang();
   const { cart, updateQty, removeItem, clearCart, subtotal, subtotalRupiah } = useCart();
   const { taxRate, serviceRate, branch: branchData, currentBranchCode, paymentMethods: branchPaymentMethods, isOpen: branchOpen, opensLabel, refreshOpenStatus, refreshMenu, allItems } = useBranch();
@@ -323,12 +323,42 @@ export default function CartScreen() {
   // Payment method state
   const [paymentMethod, setPaymentMethod] = useState<string | null>(null);
 
+  // memberVoucher / memberBenefit for calculate-total and Save Order (not Pay at Cashier:
+  // the cashier applies member vouchers there).
+  const memberFields = () => {
+    const v = paymentMethod === 'cashier' ? null : selectedMV;
+    if (!v) return { memberVoucher: null, memberBenefit: null };
+    const disc = v.discount != null ? { discount: v.discount } : {};
+    return v.kind === 'voucher'
+      ? { memberVoucher: { voucherCode: v.code, ...disc, expiredAt: v.expiredAt }, memberBenefit: null }
+      : { memberVoucher: null, memberBenefit: { benefitCode: v.code, ...disc, expiredAt: v.expiredAt } };
+  };
+
   // Promo / voucher state
   const [showPromo, setShowPromo] = useState(false);
   const [promoCode, setPromoCode] = useState('');
   const [appliedVoucher, setAppliedVoucher] = useState<{ code: string; discount: number; name: string } | null>(null);
   const [promoLoading, setPromoLoading] = useState(false);
   const [showPhoneLinkSheet, setShowPhoneLinkSheet] = useState(false);
+
+  // Member vouchers and benefits (ESB Loop, listed by ESB Order for this outlet)
+  const [memberVouchers, setMemberVouchers] = useState<CheckoutVoucher[]>([]);
+  const [selectedMV, setSelectedMV] = useState<CheckoutVoucher | null>(null);
+  useEffect(() => {
+    setSelectedMV(null);
+    setMemberVouchers([]);
+    if (!user?.esbLinked || !serverLinked || !currentBranchCode) return;
+    getCheckoutVouchers(currentBranchCode).then(r => setMemberVouchers(r.data || [])).catch(() => {});
+  }, [user?.esbLinked, serverLinked, currentBranchCode]);
+  const mvBlocker = (v: CheckoutVoucher): string | null => {
+    if (v.minimumSpending && subtotalRupiah < v.minimumSpending) return t('cart.minSpend', { amount: fmtPrice(v.minimumSpending / 1000) });
+    if (v.type === 'item' && v.itemName && !cart.some(i => i.name.trim().toLowerCase() === v.itemName!.trim().toLowerCase())) {
+      return t('cart.addItemFirst', { item: titleCase(v.itemName) });
+    }
+    return null;
+  };
+  // Drop a selection that no longer applies (cart changed)
+  useEffect(() => { if (selectedMV && mvBlocker(selectedMV)) setSelectedMV(null); }, [cart, subtotalRupiah]);
 
   // Payment methods from branch settings (dynamic) or hardcoded fallback.
   // All ESB-listed methods are selectable; the universal payment-status screen
@@ -383,7 +413,8 @@ export default function CartScreen() {
             rewardType: 'voucher',
           })),
           promotionCode: appliedVoucher?.code || '',
-          vouchers: [], giftVoucher: null, memberVoucher: null, memberBenefit: null,
+          vouchers: [], giftVoucher: null,
+          ...memberFields(),
           memberID: user?.memberCode || null,
           userToken: user?.authkey || '',
           deliveryCourierID: 0,
@@ -403,7 +434,7 @@ export default function CartScreen() {
       }
     }, 350);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [cart, orderMode, currentBranchCode, branchData?.orderModes, appliedVoucher?.code]);
+  }, [cart, orderMode, currentBranchCode, branchData?.orderModes, appliedVoucher?.code, selectedMV?.code, paymentMethod === 'cashier']);
 
   // Is ESB able to reach this outlet's POS? ESB refuses every app order (any
   // payment method) with "Failed to connect to outlet" when it can't — check up
@@ -620,7 +651,11 @@ export default function CartScreen() {
           rewardType: 'voucher',
         }));
 
-        const phone62 = phoneFormatted.startsWith('62') ? phoneFormatted : `62${phoneFormatted}`;
+        // Indonesian numbers as 62… (the server sends them to ESB as 0…); others keep their country code.
+        const phone62 = !phoneFormatted ? ''
+          : phoneFormatted.startsWith('62') ? phoneFormatted
+          : phoneFormatted.startsWith('8') || phoneFormatted.startsWith('0') ? `62${phoneFormatted.replace(/^0/, '')}`
+          : `+${phoneFormatted}`;
         const summaryItems = () =>
           cart.map(i => ({ name: i.name, qty: i.qty, price: Math.round(unitPrice(i) * 1000) }));
 
@@ -699,8 +734,7 @@ export default function CartScreen() {
           promotionCode: appliedVoucher?.code || '',
           vouchers: [],
           giftVoucher: null,
-          memberVoucher: null,
-          memberBenefit: null,
+          ...memberFields(),
           memberID: user?.memberCode || null,
           userToken: user?.authkey || '',
           deliveryCourierID: orderMode === 'delivery' ? deliveryCourierID : 0,
@@ -759,8 +793,7 @@ export default function CartScreen() {
           additionalCustomerInfo: null,
           salesModeParams: false,
           giftVoucher: null,
-          memberVoucher: null,
-          memberBenefit: null,
+          ...memberFields(),
           questionAnswer: [],
           deliveryCourierID: orderMode === 'delivery' ? deliveryCourierID : 0,
           scheduledAt: null,
@@ -1224,11 +1257,13 @@ export default function CartScreen() {
             </View>
           )}
 
-          {/* Discount row (if voucher applied) */}
-          {appliedVoucher && (
+          {/* Discount row (promo code and/or member voucher) */}
+          {(appliedVoucher || (selectedMV && paymentMethod !== 'cashier')) && discount > 0 && (
             <View style={styles.breakdownRow}>
-              <Text style={styles.breakdownLabel}>{t('cart.discountNamed', { name: appliedVoucher.name })}</Text>
-              <Text style={[styles.breakdownValue, { color: Colors.hibiscus }]}>-{fmtPrice(appliedVoucher.discount)}</Text>
+              <Text style={styles.breakdownLabel} numberOfLines={1}>
+                {appliedVoucher ? t('cart.discountNamed', { name: appliedVoucher.name }) : t('cart.memberDiscount')}
+              </Text>
+              <Text style={[styles.breakdownValue, { color: Colors.hibiscus }]}>-{fmtPrice(discount)}</Text>
             </View>
           )}
 
@@ -1259,6 +1294,44 @@ export default function CartScreen() {
             </TouchableOpacity>
           ))}
         </View>
+
+        {/* ---- Member vouchers (linked members) ---- */}
+        {memberVouchers.length > 0 && (
+          <View style={styles.promoSection}>
+            <View style={styles.promoToggle}>
+              <Ionicons name="ticket-outline" size={18} color={Colors.green} />
+              <Text style={styles.promoToggleText}>{t('cart.memberVouchers')}</Text>
+              <Text style={styles.mvCount}>{t('cart.memberVoucherCount', { n: memberVouchers.length })}</Text>
+            </View>
+            {paymentMethod === 'cashier' ? (
+              <Text style={styles.mvNote}>{t('cart.memberVoucherCashier')}</Text>
+            ) : memberVouchers.map(v => {
+              const blocker = mvBlocker(v);
+              const on = selectedMV?.code === v.code;
+              return (
+                <TouchableOpacity
+                  key={`${v.kind}-${v.code}`}
+                  style={[styles.mvRow, on && styles.mvRowOn, !!blocker && { opacity: 0.5 }]}
+                  disabled={!!blocker}
+                  onPress={() => { Haptics.selectionAsync().catch(() => {}); setSelectedMV(on ? null : v); }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on, disabled: !!blocker }}
+                >
+                  <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={20} color={on ? Colors.green : Colors.textSoft} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.mvTitle} numberOfLines={1}>{v.title || v.code}</Text>
+                    <Text style={styles.mvSub} numberOfLines={1}>
+                      {blocker || [
+                        v.type === 'amount' && v.discount ? `-${fmtPrice(v.discount / 1000)}` : v.itemName ? titleCase(v.itemName) : '',
+                        v.minimumSpending ? t('cart.minSpend', { amount: fmtPrice(v.minimumSpending / 1000) }) : '',
+                      ].filter(Boolean).join(' · ')}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
 
         {/* ---- Promo / Voucher Code ---- */}
         <View style={styles.promoSection}>
@@ -1646,6 +1719,15 @@ const styles = StyleSheet.create({
   promoSection: { paddingHorizontal: Spacing.xxl, marginBottom: 16 },
   promoToggle: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12 },
   promoToggleText: { fontFamily: Font.semibold, fontSize: 14, color: Colors.green, flex: 1 },
+  mvCount: { fontFamily: Font.regular, fontSize: 12, color: Colors.textSoft },
+  mvNote: { fontFamily: Font.regular, fontSize: 13, lineHeight: 19, color: Colors.textSoft, paddingBottom: 12 },
+  mvRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 12, marginBottom: 8,
+    borderRadius: 12, borderWidth: 1, borderColor: Colors.border, backgroundColor: '#FFFFFF',
+  },
+  mvRowOn: { borderColor: Colors.green, backgroundColor: Colors.greenMint },
+  mvTitle: { fontFamily: Font.semibold, fontSize: 14, color: Colors.text },
+  mvSub: { fontFamily: Font.regular, fontSize: 12, color: Colors.textSoft, marginTop: 2 },
   promoInputRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
   promoInput: { flex: 1, fontFamily: Font.regular, backgroundColor: Colors.white, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: Colors.text, borderWidth: 1, borderColor: '#ECE7DC', textTransform: 'uppercase' },
   promoApplyBtn: { backgroundColor: Colors.green, paddingHorizontal: 16, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },

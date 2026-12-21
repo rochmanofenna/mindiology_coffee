@@ -63,7 +63,7 @@ interface AuthState {
   loginWithGoogle: () => Promise<void>;
   linkESBAccount: (phone: string, authkey: string, branch: string) => Promise<void>;
   /** Save a membership verified by our server (phone + ESB member code) on the signed-in user. */
-  applyMembership: (m: { phone: string; memberCode: string | null; name?: string | null; authkey?: string }) => Promise<void>;
+  applyMembership: (m: { phone: string; memberCode: string | null; name?: string | null; authkey?: string; birthday?: { day: number; month: number } | null }) => Promise<void>;
   /**
    * Set a phone number on the current user locally, without contacting ESB.
    * Used for Apple Sign In users to provide a contact number at checkout.
@@ -513,7 +513,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user]);
 
   // ─── Membership verified by our server ───
-  const applyMembership = useCallback(async (m: { phone: string; memberCode: string | null; name?: string | null; authkey?: string }) => {
+  const applyMembership = useCallback(async (m: { phone: string; memberCode: string | null; name?: string | null; authkey?: string; birthday?: { day: number; month: number } | null }) => {
     if (!user) return;
     const next: User = {
       ...user,
@@ -522,6 +522,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       name: m.name || user.name,
       authkey: m.authkey || user.authkey,
       esbLinked: !!m.memberCode,
+      // Loop already knew the birthday: keep it (ours wins if set)
+      birthday: user.birthday || m.birthday || user.birthday,
     };
     setUser(next);
     await Promise.all([

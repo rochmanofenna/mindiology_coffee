@@ -12,15 +12,15 @@ import { Colors, Font } from '@/constants/theme';
 import { useLang } from '@/i18n';
 import { useAuth } from '@/context/AuthContext';
 import { useBranch } from '@/context/BranchContext';
-import { startMembershipLink, verifyMembershipLink } from '@/services/api';
+import { startMembershipLink, verifyMembershipLink, joinMembership } from '@/services/api';
 
-type Step = 'intro' | 'waiting' | 'done' | 'notMember' | 'expired' | 'error' | 'noWhatsApp';
+type Step = 'intro' | 'waiting' | 'done' | 'notMember' | 'canJoin' | 'joined' | 'verifyAgain' | 'expired' | 'error' | 'noWhatsApp';
 const POLL_MS = 3000;
 const TIMEOUT_MS = 5 * 60 * 1000;
 
 export default function LinkMembershipScreen() {
   const router = useRouter();
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const { user, serverLinked, applyMembership } = useAuth();
   const { currentBranchCode } = useBranch();
   const [step, setStep] = useState<Step>('intro');
@@ -46,9 +46,9 @@ export default function LinkMembershipScreen() {
       if (r.status === 'EXPIRED') { stopPolling(); setStep('expired'); return; }
       if (r.status !== 'VERIFIED') return;
       stopPolling();
-      await applyMembership({ phone: r.phone || '', memberCode: r.memberCode ?? null, name: r.name, authkey: r.authkey });
+      await applyMembership({ phone: r.phone || '', memberCode: r.memberCode ?? null, name: r.name, authkey: r.authkey, birthday: r.birthday });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      setStep(r.memberCode ? 'done' : 'notMember');
+      setStep(r.memberCode ? 'done' : r.canJoin ? 'canJoin' : 'notMember');
     } catch {
       // network hiccup: keep polling until the timeout
     }
@@ -58,7 +58,7 @@ export default function LinkMembershipScreen() {
     if (!hasWhatsApp) { setStep('noWhatsApp'); return; }
     setBusy(true);
     try {
-      const { url } = await startMembershipLink(currentBranchCode);
+      const { url } = await startMembershipLink(currentBranchCode, lang);
       startedAt.current = Date.now();
       setStep('waiting');
       stopPolling();
@@ -66,6 +66,25 @@ export default function LinkMembershipScreen() {
       await Linking.openURL(url);
     } catch (err) {
       Sentry.captureException(err, { tags: { context: 'membership_link' } });
+      setStep('error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const join = async () => {
+    setBusy(true);
+    try {
+      const r = await joinMembership();
+      if (r.memberCode) {
+        await applyMembership({ phone: user?.phone || '', memberCode: r.memberCode, name: user?.name });
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        setStep('joined');
+      } else {
+        setStep('verifyAgain');
+      }
+    } catch (err) {
+      Sentry.captureException(err, { tags: { context: 'membership_join' } });
       setStep('error');
     } finally {
       setBusy(false);
@@ -80,6 +99,9 @@ export default function LinkMembershipScreen() {
       case 'waiting': return { icon: 'logo-whatsapp' as const, title: t('link.waitingTitle'), text: t('link.waitingBody') };
       case 'done': return { icon: 'checkmark-circle' as const, title: t('link.doneTitle'), text: t('link.doneBody') };
       case 'notMember': return { icon: 'information-circle-outline' as const, title: t('link.notMemberTitle'), text: t('link.notMemberBody') };
+      case 'canJoin': return { icon: 'sparkles-outline' as const, title: t('link.notMemberTitle'), text: t('link.joinBody') };
+      case 'joined': return { icon: 'checkmark-circle' as const, title: t('link.joinedTitle'), text: t('link.joinedBody') };
+      case 'verifyAgain': return { icon: 'refresh-circle-outline' as const, title: t('link.joinedTitle'), text: t('link.verifyAgainBody') };
       case 'expired': return { icon: 'time-outline' as const, title: t('link.expiredTitle'), text: t('link.expiredBody') };
       case 'error': return { icon: 'alert-circle-outline' as const, title: t('link.errorTitle'), text: t('link.errorBody') };
       case 'noWhatsApp': return { icon: 'logo-whatsapp' as const, title: t('link.noWhatsAppTitle'), text: t('link.noWhatsAppBody') };
@@ -87,7 +109,7 @@ export default function LinkMembershipScreen() {
     }
   })();
 
-  const canStart = !!user && serverLinked && ['intro', 'expired', 'error'].includes(step) && hasWhatsApp !== false;
+  const canStart = !!user && serverLinked && ['intro', 'expired', 'error', 'verifyAgain'].includes(step) && hasWhatsApp !== false;
 
   return (
     <View style={styles.container}>
@@ -116,13 +138,24 @@ export default function LinkMembershipScreen() {
           </TouchableOpacity>
         )}
 
-        {step === 'done' && (
-          <TouchableOpacity style={styles.primaryBtn} onPress={() => router.replace('/barcode' as any)} activeOpacity={0.85}>
-            <Text style={styles.primaryText}>{t('link.showCard')}</Text>
+        {step === 'canJoin' && (
+          <TouchableOpacity style={styles.primaryBtn} onPress={join} disabled={busy} activeOpacity={0.85}>
+            {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{t('link.join')}</Text>}
           </TouchableOpacity>
         )}
 
-        {step !== 'done' && (
+        {(step === 'done' || step === 'joined') && (
+          <TouchableOpacity style={styles.primaryBtn} onPress={() => router.replace('/rewards' as any)} activeOpacity={0.85}>
+            <Text style={styles.primaryText}>{t('home.rewards')}</Text>
+          </TouchableOpacity>
+        )}
+        {(step === 'done' || step === 'joined') && (
+          <TouchableOpacity style={styles.secondaryBtn} onPress={() => router.replace('/barcode' as any)}>
+            <Text style={styles.secondaryText}>{t('link.showCard')}</Text>
+          </TouchableOpacity>
+        )}
+
+        {step !== 'done' && step !== 'joined' && (
           <TouchableOpacity style={styles.secondaryBtn} onPress={() => router.back()}>
             <Text style={styles.secondaryText}>{t(step === 'notMember' ? 'common.ok' : 'link.notNow')}</Text>
           </TouchableOpacity>
