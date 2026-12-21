@@ -49,6 +49,7 @@ export function AccountSheet({ visible, onClose }: { visible: boolean; onClose: 
 
   const memberRows: Row[] = [
     { label: 'account.rewards', icon: 'gift-outline', route: '/rewards', show: !!user?.esbLinked && serverLinked },
+    { label: 'points.title', icon: 'sparkles-outline', route: '/points', show: true },
     { label: 'profile.memberBarcode', icon: 'barcode-outline', route: '/barcode', show: !!user?.esbLinked },
     { label: 'profile.linkMembership', icon: 'card-outline', route: '/link-membership', show: !!user && serverLinked && !user.esbLinked },
     { label: 'common.orderHistory', icon: 'receipt-outline', route: '/(tabs)/order', show: true },

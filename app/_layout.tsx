@@ -20,6 +20,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import AnimatedSplash from '@/components/AnimatedSplash';
 import { registerForPushNotifications } from '@/utils/notifications';
 import { registerPushToken } from '@/services/api';
+import * as Notifications from 'expo-notifications';
 
 // ─── Sentry: error tracking + performance monitoring ───
 // DSN is a public identifier (not a secret); env var keeps config out of source.
@@ -71,6 +72,19 @@ function AppNavigator() {
     });
     return () => sub.remove();
   }, [user, serverLinked]);
+
+  // A promo push can name a screen (data.screen, e.g. "/rewards"); open it on tap.
+  useEffect(() => {
+    const open = (r: Notifications.NotificationResponse | null) => {
+      const screen = r?.notification.request.content.data?.screen;
+      if (typeof screen === 'string' && /^\/[a-z0-9/_-]*$/i.test(screen)) {
+        setTimeout(() => router.push(screen as any), 300);
+      }
+    };
+    Notifications.getLastNotificationResponseAsync().then(open).catch(() => {});
+    const sub = Notifications.addNotificationResponseReceivedListener(open);
+    return () => sub.remove();
+  }, []);
 
   // Prevent flash of home screen while checking auth state
   if (isLoading) return null;
@@ -156,6 +170,7 @@ function AppNavigator() {
         <Stack.Screen name="payment-methods" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="birthday" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="rewards" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="points" options={{ animation: 'slide_from_right' }} />
       </Stack>
     </>
   );

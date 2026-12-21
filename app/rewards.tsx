@@ -112,7 +112,9 @@ export default function RewardsScreen() {
           <Ionicons name="chevron-back" size={22} color={Colors.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>{t('rewards.title')}</Text>
-        <View style={{ width: 40 }} />
+        <TouchableOpacity style={styles.backBtn} onPress={() => router.push('/points' as any)} accessibilityLabel={t('points.title')}>
+          <Ionicons name="information-circle-outline" size={22} color={Colors.text} />
+        </TouchableOpacity>
       </View>
 
       <ScrollView

@@ -518,6 +518,9 @@ export const getCheckoutVouchers = (branch: string): Promise<{ data: CheckoutVou
 
 export interface Promo { id: string; title: string; body: string; imageUrl: string; endDate: string | null }
 export const getPromos = (): Promise<{ data: Promo[] }> => api('/api/promos');
+export interface LoyaltyTier { name: string; level: number; qualification: number; checkpoint: number | null; multiplier: number }
+export interface LoyaltyProgram { earn: { spend: number; points: number }; welcomeBonus: number; completionBonus: number; expiry: string; tiers: LoyaltyTier[] }
+export const getLoyaltyProgram = (): Promise<LoyaltyProgram> => api('/api/loyalty/program');
 export const verifyMembershipLink = (branch: string): Promise<MembershipVerifyResult> =>
   api('/me/membership/verify', { body: { branch } });
 
