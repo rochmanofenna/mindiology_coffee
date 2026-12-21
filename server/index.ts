@@ -12,7 +12,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import crypto from 'node:crypto';
-import { migrate, accountsEnabled } from './db';
+import { migrate, accountsEnabled, pool } from './db';
 import { accountsRouter, optionalUser, requireUser, savePushToken, recordOrder, updateOrderFromEsb, pushTokensForOrder, type AuthedRequest } from './accounts';
 import { withTimedStatus } from './orderTiming';
 import { loopConfigured, loopCheck, loopPostCheck } from './loop';
@@ -766,6 +766,48 @@ async function sendPushForOrder(orderId: string, title: string, body: string) {
     console.error(`[push] Failed for order ${orderId}:`, err);
   }
 }
+
+// Promo broadcast to every signed-in customer who allowed notifications.
+// POST /admin/broadcast  Authorization: Bearer <ADMIN_TOKEN>
+// { title, body, screen?: "/rewards" | "/menu" | ..., dryRun?: true }
+app.post('/admin/broadcast', limiter(5), async (req, res) => {
+  const secret = process.env.ADMIN_TOKEN || '';
+  const given = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const ok = secret.length >= 16 && given.length === secret.length &&
+    crypto.timingSafeEqual(Buffer.from(given), Buffer.from(secret));
+  if (!ok) { res.status(401).json({ error: true, message: 'Not allowed' }); return; }
+  if (!pool) { res.status(503).json({ error: true, message: 'Accounts are off' }); return; }
+  const title = String(req.body?.title || '').trim().slice(0, 80);
+  const body = String(req.body?.body || '').trim().slice(0, 240);
+  const screen = typeof req.body?.screen === 'string' && /^\/[a-z0-9/_-]*$/i.test(req.body.screen) ? req.body.screen : null;
+  if (!title || !body) { res.status(400).json({ error: true, message: 'title and body are required' }); return; }
+  const { rows } = await pool.query<{ token: string }>('SELECT token FROM push_tokens');
+  const tokens = rows.map(r => r.token).filter(t => /^ExponentPushToken\[/.test(t) || /^ExpoPushToken\[/.test(t));
+  if (req.body?.dryRun) { res.json({ dryRun: true, recipients: tokens.length, title, body, screen }); return; }
+  let sent = 0, failed = 0;
+  const dead: string[] = [];
+  for (let i = 0; i < tokens.length; i += 100) {
+    const chunk = tokens.slice(i, i + 100);
+    try {
+      const r = await fetch('https://exp.host/--/api/v2/push/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(chunk.map(to => ({ to, title, body, sound: 'default', data: screen ? { screen } : {} }))),
+      });
+      const j: any = await r.json().catch(() => ({}));
+      (Array.isArray(j?.data) ? j.data : []).forEach((t: any, k: number) => {
+        if (t?.status === 'ok') sent++;
+        else { failed++; if (t?.details?.error === 'DeviceNotRegistered') dead.push(chunk[k]); }
+      });
+    } catch (err) {
+      failed += chunk.length;
+      console.error('[broadcast] chunk failed:', err);
+    }
+  }
+  if (dead.length) await pool.query('DELETE FROM push_tokens WHERE token = ANY($1)', [dead]).catch(() => {});
+  console.log(`[broadcast] "${title}" → sent ${sent}, failed ${failed}, removed ${dead.length}`);
+  res.json({ recipients: tokens.length, sent, failed, removed: dead.length });
+});
 
 // ═══════════════════════════════════════
 // HEALTH CHECK
