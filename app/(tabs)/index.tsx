@@ -104,7 +104,13 @@ export default function HomeScreen() {
 
   // Progress to the next tier. Loop's own site words it "Spend Rp2.000.000 to reach Silver":
   // the target is nextQualification; "remaining" can come back 0, so derive it when needed.
-  const tier = loyalty?.tier;
+  const fin = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? n : null);
+  const rawTier = loyalty?.tier;
+  const tier = rawTier && {
+    ...rawTier,
+    spent: fin(rawTier.spent), remainingSpend: fin(rawTier.remainingSpend), nextQualification: fin(rawTier.nextQualification),
+    visits: fin(rawTier.visits), remainingVisits: fin(rawTier.remainingVisits),
+  };
   const spendTarget = tier?.nextQualification && tier.nextQualification > 0
     ? tier.nextQualification
     : tier?.spent != null && tier?.remainingSpend != null && tier.spent + tier.remainingSpend > 0 ? tier.spent + tier.remainingSpend : null;
