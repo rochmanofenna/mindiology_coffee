@@ -432,7 +432,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
       }
       step = 'signIn';
-      const res = await GoogleSignin.signIn();
+      // iOS sometimes refuses to open the Google page ("Unable to open Safari.") when another
+      // sheet is still on screen. Nothing was shown to the user yet, so try once more.
+      const res = await GoogleSignin.signIn().catch(async (e: any) => {
+        if (Platform.OS !== 'ios' || !/unable to open safari/i.test(String(e?.message || ''))) throw e;
+        await new Promise(r => setTimeout(r, 800));
+        return GoogleSignin.signIn();
+      });
       if (!isSuccessResponse(res)) {
         throw Object.assign(new Error('Google sign-in cancelled'), { code: 'ERR_REQUEST_CANCELED' });
       }

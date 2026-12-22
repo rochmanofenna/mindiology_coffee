@@ -16,13 +16,13 @@ function GoogleG({ size = 20 }: { size?: number }) {
 }
 
 export function GoogleSignInButton({
-  label, loadingLabel, loading, onPress, style,
-}: { label: string; loadingLabel: string; loading: boolean; onPress: () => void; style?: ViewStyle }) {
+  label, loadingLabel, loading, disabled, onPress, style,
+}: { label: string; loadingLabel: string; loading: boolean; disabled?: boolean; onPress: () => void; style?: ViewStyle }) {
   return (
     <TouchableOpacity
       style={[styles.btn, style]}
       onPress={onPress}
-      disabled={loading}
+      disabled={loading || disabled}
       activeOpacity={0.85}
       accessibilityRole="button"
       accessibilityLabel={label}

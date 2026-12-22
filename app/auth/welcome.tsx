@@ -41,6 +41,7 @@ export default function WelcomeScreen() {
   }, []);
 
   const handleAppleSignIn = async () => {
+    if (loadingApple || loadingGoogle) return; // one sign-in sheet at a time
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     setLoadingApple(true);
     try {
@@ -59,6 +60,7 @@ export default function WelcomeScreen() {
   };
 
   const handleGoogleSignIn = async () => {
+    if (loadingApple || loadingGoogle) return; // one sign-in sheet at a time
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     setLoadingGoogle(true);
     try {
@@ -163,6 +165,7 @@ export default function WelcomeScreen() {
             label={t('welcome.google')}
             loadingLabel={t('welcome.connecting')}
             loading={loadingGoogle}
+            disabled={busy}
             onPress={handleGoogleSignIn}
             style={styles.googleBtn}
           />
