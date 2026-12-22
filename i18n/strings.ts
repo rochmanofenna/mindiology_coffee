@@ -416,6 +416,8 @@ const id = {
   "points.multiplier": "Poin {x}",
   "points.expiry": "Poin hangus setiap akhir tahun.",
   "points.seeRewards": "Lihat hadiah",
+  "account.promos": "Promo & penawaran",
+  "account.promosHint": "Kabari saya soal hadiah dan promo baru",
 } as const;
 
 export type StringKey = keyof typeof id;
@@ -835,6 +837,8 @@ const en: Record<StringKey, string> = {
   "points.multiplier": "Points {x}",
   "points.expiry": "Points expire at the end of each year.",
   "points.seeRewards": "See rewards",
+  "account.promos": "Promotions & offers",
+  "account.promosHint": "Tell me about new rewards and deals",
 
 };
 

@@ -767,7 +767,7 @@ async function sendPushForOrder(orderId: string, title: string, body: string) {
   }
 }
 
-// Promo broadcast to every signed-in customer who allowed notifications.
+// Promo broadcast to signed-in customers who opted in to promotions and allowed notifications.
 // POST /admin/broadcast  Authorization: Bearer <ADMIN_TOKEN>
 // { title, body, screen?: "/rewards" | "/menu" | ..., dryRun?: true }
 app.post('/admin/broadcast', limiter(5), async (req, res) => {
@@ -781,7 +781,9 @@ app.post('/admin/broadcast', limiter(5), async (req, res) => {
   const body = String(req.body?.body || '').trim().slice(0, 240);
   const screen = typeof req.body?.screen === 'string' && /^\/[a-z0-9/_-]*$/i.test(req.body.screen) ? req.body.screen : null;
   if (!title || !body) { res.status(400).json({ error: true, message: 'title and body are required' }); return; }
-  const { rows } = await pool.query<{ token: string }>('SELECT token FROM push_tokens');
+  // Only customers who turned on "Promotions & offers" in the app (guideline 4.5.4).
+  const { rows } = await pool.query<{ token: string }>(
+    'SELECT p.token FROM push_tokens p JOIN users u ON u.id = p.user_id WHERE u.promo_opt_in');
   const tokens = rows.map(r => r.token).filter(t => /^ExponentPushToken\[/.test(t) || /^ExpoPushToken\[/.test(t));
   if (req.body?.dryRun) { res.json({ dryRun: true, recipients: tokens.length, title, body, screen }); return; }
   let sent = 0, failed = 0;

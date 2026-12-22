@@ -1,9 +1,9 @@
 // components/AccountSheet.tsx — account menu opened from the avatar on Home.
 // Replaces the old Profile tab (1.0.2).
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, Modal, Pressable, ScrollView,
-  Animated, Alert, Linking, Dimensions,
+  Animated, Alert, Linking, Dimensions, Switch,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
@@ -15,6 +15,8 @@ import { PRIVACY_POLICY_URL, SUPPORT_URL, CONFIG } from '@/constants/config';
 import { Colors, Font } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useLang, type StringKey } from '@/i18n';
+import { getPromoOptIn, setPromoOptIn } from '@/services/api';
+import { registerForPushNotifications } from '@/utils/notifications';
 
 const MONTHS = {
   id: ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'],
@@ -44,6 +46,23 @@ export function AccountSheet({ visible, onClose }: { visible: boolean; onClose: 
   const translateY = slide.interpolate({ inputRange: [0, 1], outputRange: [height, 0] });
 
   const go = (fn: () => void) => { onClose(); setTimeout(fn, 220); };
+
+  // Promotions & offers: opt-in only (App Store guideline 4.5.4). Order updates are separate.
+  const [promoOn, setPromoOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!visible || !user || !serverLinked) return;
+    getPromoOptIn().then(r => setPromoOn(r.optIn)).catch(() => {});
+  }, [visible, user, serverLinked]);
+  const togglePromos = async (on: boolean) => {
+    setPromoOn(on);
+    try {
+      await setPromoOptIn(on);
+      if (on) registerForPushNotifications().catch(() => {});
+    } catch {
+      setPromoOn(!on);
+      Alert.alert(t('common.failed'), t('common.retry'));
+    }
+  };
 
   const birthday = user?.birthday ? `${user.birthday.day} ${MONTHS[lang][user.birthday.month - 1]}` : t('account.add');
 
@@ -155,6 +174,25 @@ export function AccountSheet({ visible, onClose }: { visible: boolean; onClose: 
           </View>
 
           {renderRows(memberRows)}
+
+          {user && serverLinked && (
+            <View style={[styles.group, { marginTop: 12 }]}>
+              <View style={[styles.row, { paddingVertical: 12 }]}>
+                <Ionicons name="megaphone-outline" size={21} color={Colors.green} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.rowLabel, { flex: 0 }]}>{t('account.promos')}</Text>
+                  <Text style={styles.rowValue}>{t('account.promosHint')}</Text>
+                </View>
+                <Switch
+                  value={!!promoOn}
+                  disabled={promoOn === null}
+                  onValueChange={togglePromos}
+                  trackColor={{ true: Colors.green, false: Colors.border }}
+                  accessibilityLabel={t('account.promos')}
+                />
+              </View>
+            </View>
+          )}
 
           {/* Language */}
           <View style={[styles.group, { marginTop: 12 }]}>

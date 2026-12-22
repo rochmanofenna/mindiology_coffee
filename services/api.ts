@@ -467,6 +467,9 @@ export const deleteMe = () => api('/me', { method: 'DELETE' });
 /** Optional birthday (no year). Pass nulls to clear. */
 export const putMyBirthday = (day: number | null, month: number | null): Promise<{ user: ServerUser }> =>
   api('/me/birthday', { method: 'PUT', body: { day, month } });
+export const getPromoOptIn = (): Promise<{ optIn: boolean }> => api('/me/promos');
+export const setPromoOptIn = (optIn: boolean): Promise<{ optIn: boolean }> =>
+  api('/me/promos', { method: 'PUT', body: { optIn } });
 
 // ESB Loop membership linking (verified with ESB's WhatsApp check)
 export const startMembershipLink = (branch: string, lang?: 'id' | 'en'): Promise<{ url: string; expiresAt: string | null }> =>

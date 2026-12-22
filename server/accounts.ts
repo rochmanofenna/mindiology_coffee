@@ -348,6 +348,17 @@ accountsRouter.get('/me', requireUser, handle(async (req, res) => {
   res.json({ user: publicUser(r.rows[0]) });
 }));
 
+// GET/PUT /me/promos { optIn }: promotional notifications are opt-in only (guideline 4.5.4).
+accountsRouter.get('/me/promos', requireUser, handle(async (req, res) => {
+  const r = await pool!.query<{ promo_opt_in: boolean }>('SELECT promo_opt_in FROM users WHERE id = $1', [req.userId]);
+  res.json({ optIn: !!r.rows[0]?.promo_opt_in });
+}));
+accountsRouter.put('/me/promos', requireUser, handle(async (req, res) => {
+  const optIn = req.body?.optIn === true;
+  await pool!.query('UPDATE users SET promo_opt_in = $2 WHERE id = $1', [req.userId, optIn]);
+  res.json({ optIn });
+}));
+
 // PUT /me/birthday { day, month } — optional; { day: null, month: null } clears it.
 accountsRouter.put('/me/birthday', requireUser, handle(async (req, res) => {
   const day = req.body?.day == null ? null : Number(req.body.day);

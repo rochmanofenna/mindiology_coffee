@@ -69,6 +69,9 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS birth_month smallint;
 -- 1.0.2: ESB Loop member session (from Loop's WhatsApp check) and the phone's country code
 ALTER TABLE users ADD COLUMN IF NOT EXISTS loop_token text;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_country text;
+
+-- 1.0.2: explicit opt-in to promotional notifications (App Store guideline 4.5.4)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS promo_opt_in boolean NOT NULL DEFAULT false;
 `;
 
 /** Create tables if they don't exist. Safe to run on every start. */
