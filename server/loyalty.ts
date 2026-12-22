@@ -174,19 +174,18 @@ loyaltyRouter.get('/me/loyalty', requireUser, handle(async (req, res) => {
       const next = tiers.find(x => lc(x.name) === lc(data.tier.nextName));
       if (next) data.tier.nextQualification = next.qualification;
     }
-    // Loop reports currentSpendingAmount = 2,000,000 with remainingSpendingAmount = 0 for a
-    // brand-new White member aiming at Silver (Rp 2,000,000), so "current" can be the amount
-    // still needed rather than spend so far. A member who had really spent the target would
-    // already be in the next tier, so read it that way when it reaches the target.
+    // Loop's two spending fields are swapped. Seen for member SLML8 (White → Silver at Rp 2,000,000):
+    //   before any purchase:            currentSpendingAmount 2,000,000 · remainingSpendingAmount 0
+    //   after a Rp 4,000-subtotal order: the card showed Rp 4,000 "left" and a full bar
+    // So remainingSpendingAmount is spend so far, and currentSpendingAmount is what's still needed.
     {
       const target = data.tier.nextQualification;
-      const cur = data.tier.spent;
-      if (target && target > 0 && cur != null && cur >= target) {
-        const left = Math.min(cur, target);
-        data.tier.spent = target - left;
-        data.tier.remainingSpend = left;
-      } else if (target && target > 0 && cur != null && !(data.tier.remainingSpend && data.tier.remainingSpend > 0)) {
-        data.tier.remainingSpend = Math.max(0, target - cur);
+      const needed = data.tier.spent;          // Loop's currentSpendingAmount
+      const spentSoFar = data.tier.remainingSpend; // Loop's remainingSpendingAmount
+      if (target && target > 0) {
+        const spent = spentSoFar != null ? spentSoFar : needed != null ? Math.max(0, target - needed) : 0;
+        data.tier.spent = Math.min(spent, target);
+        data.tier.remainingSpend = Math.max(0, target - data.tier.spent);
       }
     }
     if (data.tier.spent == null && data.tier.remainingSpend != null && data.tier.nextQualification) {
