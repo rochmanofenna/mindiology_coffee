@@ -2,13 +2,13 @@
 // Supports: Sign in with Apple (iOS), Sign in with Google (Android), Guest mode.
 // Apple/Google users can browse without ESB link; phone linking happens at checkout.
 // Both are device-only identities: there is no server-side account.
-import React, { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, type ReactNode, useRef } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Sentry from '@sentry/react-native';
 import { Platform } from 'react-native';
 import { GOOGLE_IOS_CLIENT_ID, GOOGLE_WEB_CLIENT_ID } from '@/constants/config';
-import { checkMembership, lookupMember, revokeAppleToken, authWithApple, authWithGoogle, deleteMe, putMyBirthday, type ServerAuthResponse } from '@/services/api';
+import { checkMembership, lookupMember, revokeAppleToken, authWithApple, authWithGoogle, deleteMe, getMe, putMyBirthday, type ServerAuthResponse } from '@/services/api';
 import { loadSession, getSession, setSession, clearSession } from '@/services/session';
 import {
   cacheGet,
@@ -234,13 +234,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })();
   }, []);
 
+  // Apply what the server knows (membership, birthday) in ONE update. As two effects they
+  // both started from the same `user`, so the birthday write dropped the membership.
   useEffect(() => {
-    if (!serverMembership || !user || user.memberCode) return;
-    const next: User = { ...user, phone: serverMembership.phone || user.phone, memberCode: serverMembership.memberCode, esbLinked: true };
+    if (!user || (!serverMembership && !serverBirthday)) return;
+    const next: User = { ...user };
+    if (serverMembership && !user.memberCode) {
+      next.phone = serverMembership.phone || user.phone;
+      next.memberCode = serverMembership.memberCode;
+      next.esbLinked = true;
+    }
+    if (serverBirthday && !user.birthday) next.birthday = serverBirthday;
+    setServerMembership(null);
+    setServerBirthday(null);
+    if (next.memberCode === user.memberCode && next.birthday === user.birthday) return;
     setUser(next);
     persistUser(next).catch(() => {});
-    setServerMembership(null);
-  }, [serverMembership, user]);
+  }, [serverMembership, serverBirthday, user]);
+
+  // On launch, restore a membership the server has but this device lost.
+  const checkedServer = useRef(false);
+  useEffect(() => {
+    if (isLoading || checkedServer.current || !user || !serverLinked) return;
+    checkedServer.current = true;
+    if (user.memberCode) return;
+    getMe().then(r => {
+      if (r.user?.esbMemberCode) setServerMembership({ phone: r.user.phone || '', memberCode: r.user.esbMemberCode });
+    }).catch(() => {});
+  }, [isLoading, user, serverLinked]);
 
   // ─── Phone-based login (legacy; kept for linkESBAccount() to reuse) ───
   const login = useCallback(async (phone: string, authkey: string, branch: string, verifiedName?: string) => {
@@ -610,14 +631,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setIsGuest(false);
   }, [user]);
-
-  useEffect(() => {
-    if (!serverBirthday || !user || user.birthday) return;
-    const next: User = { ...user, birthday: serverBirthday };
-    setUser(next);
-    persistUser(next).catch(() => {});
-    setServerBirthday(null);
-  }, [serverBirthday, user]);
 
   // ─── Birthday (optional) ───
   const setBirthday = useCallback(async (b: { day: number; month: number } | null) => {
