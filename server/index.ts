@@ -867,7 +867,7 @@ const PRIVACY_HTML = `<!doctype html>
 </head>
 <body>
 <h1>Mindiology Privacy Policy</h1>
-<p class="updated">Last updated: December 12, 2026</p>
+<p class="updated">Last updated: December 22, 2026</p>
 
 <p>This Privacy Policy explains how Mindiology ("we", "our", "the app") handles information
 when you use our iOS and Android apps, published by PT Mindiology Boga Lestari, Jakarta, Indonesia.</p>
@@ -890,11 +890,20 @@ when you use our iOS and Android apps, published by PT Mindiology Boga Lestari, 
       your number by sending a WhatsApp message to ESB, and we save the verified number and
       your member code on your account so your app orders count for your membership. We do
       not use your number for marketing or share it with other third parties.</li>
+  <li><strong>Membership, points and rewards (optional)</strong> — If you link or join the
+      Mindiology membership, your name, phone number and member code are held in our loyalty
+      program, which ESB runs for us (ESB Loop). We keep a membership access token on our
+      server so the app can show your points, tier, rewards and vouchers.</li>
+  <li><strong>Birthday (optional)</strong> — If you add it, we save the day and month on your
+      account, never the year. You can skip, change or remove it at any time. If you have
+      linked a membership that already has a date of birth, we may update it there too.</li>
   <li><strong>Order data</strong> — Items, quantities, totals, branch, payment status and
       timestamps needed to fulfil your order. Orders placed while signed in are saved on
       your account so you can see your order history.</li>
-  <li><strong>Device push notification token</strong> — Saved on your account and used only
-      to send order status updates, if you grant notification permission.</li>
+  <li><strong>Device push notification token</strong> — Saved on your account and used
+      to send order status updates, if you grant notification permission. We send news about
+      promotions and rewards only if you turn on <em>Promotions &amp; offers</em> in the
+      account menu. It is off by default and you can turn it off at any time.</li>
   <li><strong>Diagnostic data</strong> — Anonymised crash and performance data via
       Sentry to keep the app reliable. No personally identifiable information is sent
       by default.</li>
@@ -912,21 +921,25 @@ when you use our iOS and Android apps, published by PT Mindiology Boga Lestari, 
 <h2>3. How we use your information</h2>
 <p>Only to: (a) authenticate you via Sign in with Apple or Sign in with Google, (b) place and fulfil your
 order through our point-of-sale provider (ESB), (c) show your order history and, if you link
-it, your membership, (d) send you order status notifications if enabled, and (e) improve the
-reliability of the app.</p>
+it, your membership, points and rewards, (d) send you order status notifications if enabled,
+(e) send you promotions if you opt in, (f) offer birthday treats if you add your birthday, and
+(g) improve the reliability of the app.</p>
 
 <h2>4. Data retention</h2>
 <p>Your Mindiology account and the order history saved on it are kept until you delete
 your account. Order records are also retained by our point-of-sale provider (ESB) for as
 long as required by Indonesian tax and consumer protection law. On-device data (cart,
 cached user profile, phone number) is removed when you delete the app, log out,
-or tap <em>Hapus Akun</em> (Delete Account) in the Profile screen.</p>
+or tap <em>Hapus Akun</em> (Delete Account) in the account menu.</p>
 
 <h2>5. Account deletion</h2>
-<p>You can delete your account at any time from inside the app: Profile →
+<p>You can delete your account at any time from inside the app: tap your avatar on Home
+(or open the Profile tab in older versions) →
 <em>Delete Account</em> (<em>Hapus Akun</em>). This deletes your Mindiology account, the
 order history and push token saved on it, and all locally cached data, signs you out and
-revokes the app's Sign in with Apple or Google access. To request
+revokes the app's Sign in with Apple or Google access. Your loyalty membership, which also
+works at our outlets, is separate and is not deleted automatically; email us to have it
+removed. To request
 deletion without the app, or deletion of order history from our backend, see
 <a href="/delete-account">/delete-account</a> or email us at
 <a href="mailto:hello@kamarasan.app">hello@kamarasan.app</a>.</p>
@@ -982,7 +995,7 @@ your order number or queue number (Nomor Antrian).</p>
 
 <h2>Orders and payments</h2>
 <ul>
-  <li>Your queue number and order status are shown in the app under the Order tab.</li>
+  <li>Your queue number and order status are shown in the app under the Orders tab.</li>
   <li>If you paid but your order doesn't appear at the counter, show your queue number
       to the cashier or email us with your order number.</li>
   <li>For "Bayar di Kasir" (pay at cashier), show the QR code from the app at the counter.</li>
@@ -990,8 +1003,8 @@ your order number or queue number (Nomor Antrian).</p>
 
 <h2>Account</h2>
 <ul>
-  <li>Sign in with Apple (iPhone), Sign in with Google (Android), or browse as a guest.</li>
-  <li>To delete your account, open the Profile tab and tap "Delete Account" ("Hapus Akun").
+  <li>Sign in with Apple or Google, or browse the menu without an account.</li>
+  <li>To delete your account, tap your avatar on Home (or open the Profile tab in older versions) and tap "Delete Account" ("Hapus Akun").
       To request deletion without the app, or of server-side data, see
       <a href="/delete-account">Delete your account</a>.</li>
 </ul>
@@ -1041,7 +1054,7 @@ published by PT Mindiology Boga Lestari, Jakarta, Indonesia.</p>
 
 <h2>In the app</h2>
 <ol>
-  <li>Open the <strong>Profile</strong> tab.</li>
+  <li>Tap your avatar at the top left of Home (or open the <strong>Profile</strong> tab in older versions).</li>
   <li>Tap <strong>Delete Account</strong> and confirm.</li>
 </ol>
 <p>This deletes your Mindiology account and the order history saved on it, everything the app
@@ -1059,13 +1072,15 @@ We will confirm by email and complete the deletion within 30 days.</p>
       linked to that phone number.</li>
   <li><strong>Kept:</strong> sales records that Indonesian tax law requires us to retain (for example the
       transactions recorded at our cashiers), for the legally required period only.</li>
+  <li><strong>Loyalty membership:</strong> it also works at our outlets, so it is not deleted automatically.
+      Email us and we will remove it too.</li>
 </ul>
 
 <div class="id">
 <h1>Hapus akun Mindiology</h1>
 <h2>Di aplikasi</h2>
 <ol>
-  <li>Buka tab <strong>Profil</strong>.</li>
+  <li>Ketuk avatar di kiri atas Beranda (atau buka tab <strong>Profil</strong> di versi lama).</li>
   <li>Ketuk <strong>Hapus Akun</strong> dan konfirmasi.</li>
 </ol>
 <p>Akun Mindiology-mu beserta riwayat pesanan yang tersimpan di dalamnya akan dihapus, begitu juga
@@ -1081,6 +1096,8 @@ Kami akan mengonfirmasi lewat email dan menyelesaikan penghapusan dalam 30 hari.
       pesanan yang terkait dengan nomor tersebut.</li>
   <li><strong>Disimpan:</strong> catatan penjualan yang wajib kami simpan menurut hukum pajak Indonesia,
       hanya selama jangka waktu yang diwajibkan.</li>
+  <li><strong>Member loyalitas:</strong> juga berlaku di outlet kami, jadi tidak terhapus otomatis.
+      Kirim email dan kami akan menghapusnya juga.</li>
 </ul>
 </div>
 
