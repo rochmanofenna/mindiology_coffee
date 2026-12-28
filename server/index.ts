@@ -18,6 +18,7 @@ import { withTimedStatus } from './orderTiming';
 import { loopConfigured, loopCheck, loopPostCheck } from './loop';
 import { loyaltyRouter } from './loyalty';
 import { articlesRouter } from './articles';
+import { publicMenuRouter } from './publicMenu';
 
 const app = express();
 
@@ -1120,6 +1121,7 @@ app.get('/delete-account', (_req, res) => {
 app.use(accountsRouter);
 app.use(loyaltyRouter);
 app.use(articlesRouter);
+app.use(publicMenuRouter(esb));
 
 // Convenience redirect if someone hits the root of the middleware domain.
 app.get('/', (_req, res) => res.redirect(302, '/privacy'));
