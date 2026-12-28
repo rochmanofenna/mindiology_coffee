@@ -7,6 +7,7 @@ import {
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { CONFIG } from '@/constants/config';
+import * as WebBrowser from 'expo-web-browser';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Colors, Font, fmtPrice } from '@/constants/theme';
@@ -26,13 +27,21 @@ import { AccountSheet } from '@/components/AccountSheet';
 import { OutletCard } from '@/components/OutletCard';
 import { useSwitchOutlet } from '@/utils/useSwitchOutlet';
 import { useLoyalty } from '@/utils/useLoyalty';
-import { getPromos, type Promo } from '@/services/api';
+import { getArticles, getPromos, type Article, type Promo } from '@/services/api';
 
 const SHORT_MONTHS = {
   id: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'],
   en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
 };
 
+const MONTHS = {
+  id: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'],
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+};
+const articleDate = (iso: string, lang: 'id' | 'en') => {
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? '' : `${d.getDate()} ${MONTHS[lang][d.getMonth()]} ${d.getFullYear()}`;
+};
 const PROMO_W = Math.min(320, Dimensions.get('window').width - 56);
 
 function greetingKey(h: number): StringKey {
@@ -139,6 +148,10 @@ export default function HomeScreen() {
   const [promos, setPromos] = useState<Promo[]>([]);
   useEffect(() => {
     getPromos().then(r => setPromos(r.data || [])).catch(() => {});
+  }, []);
+  const [articles, setArticles] = useState<Article[]>([]);
+  useEffect(() => {
+    getArticles().then(r => setArticles(r.data || [])).catch(() => {});
   }, []);
 
   const recs = useMemo(() => pickFeatured(menu), [menu]);
@@ -531,6 +544,38 @@ export default function HomeScreen() {
           </View>
         )}
 
+        {/* ── Articles from mindiology.com ── */}
+        {articles.length > 0 && (
+          <View style={styles.section}>
+            <View style={styles.sectionHead}>
+              <Text style={styles.sectionTitle}>{t('home.articles')}</Text>
+              <TouchableOpacity onPress={tap(() => WebBrowser.openBrowserAsync('https://mindiology.com/articles').catch(() => {}))} hitSlop={10}>
+                <Text style={styles.sectionLink}>{t('home.seeAll')}</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.recScroll}>
+              {articles.map(a => (
+                <TouchableOpacity
+                  key={a.id}
+                  style={styles.articleCard}
+                  activeOpacity={0.9}
+                  onPress={tap(() => WebBrowser.openBrowserAsync(a.url).catch(() => {}))}
+                  accessibilityRole="link"
+                  accessibilityLabel={a.title}
+                >
+                  <Image source={a.imageUrl ? { uri: a.imageUrl } : undefined} style={styles.articleImg} />
+                  <View style={styles.articleInfo}>
+                    <Text style={styles.articleMeta} numberOfLines={1}>
+                      {[a.category, a.date && articleDate(a.date, lang)].filter(Boolean).join(' · ')}
+                    </Text>
+                    <Text style={styles.articleTitle} numberOfLines={2}>{a.title}</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+
         {/* ── Our locations ── */}
         <View style={styles.section}>
           <View style={styles.sectionHead}>
@@ -642,6 +687,14 @@ const styles = StyleSheet.create({
   memberBarFill: { height: '100%', borderRadius: 3, backgroundColor: Colors.gold },
 
   // Promotions
+  articleCard: {
+    width: 240, borderRadius: 18, overflow: 'hidden', backgroundColor: '#FFFFFF',
+    borderWidth: 1, borderColor: Colors.border,
+  },
+  articleImg: { width: '100%', height: 130, resizeMode: 'cover', backgroundColor: Colors.parchment },
+  articleInfo: { padding: 12, gap: 4 },
+  articleMeta: { fontFamily: Font.regular, fontSize: 12, color: Colors.textSoft },
+  articleTitle: { fontFamily: Font.semibold, fontSize: 15, lineHeight: 20, color: Colors.text },
   promoCard: { width: PROMO_W, height: PROMO_W * 0.5, borderRadius: 20, overflow: 'hidden', backgroundColor: Colors.parchment },
   promoImg: { width: '100%', height: '100%', resizeMode: 'cover' },
   promoCaption: {

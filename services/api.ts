@@ -523,6 +523,9 @@ export const getCheckoutVouchers = (branch: string): Promise<{ data: CheckoutVou
   api(`/me/checkout-vouchers?branch=${encodeURIComponent(branch)}`);
 
 export interface Promo { id: string; title: string; body: string; imageUrl: string; endDate: string | null }
+/** Latest articles from mindiology.com (server/articles.ts) */
+export interface Article { id: string; title: string; category: string; imageUrl: string; date: string | null; url: string }
+export const getArticles = (): Promise<{ data: Article[] }> => api('/api/articles');
 export const getPromos = (): Promise<{ data: Promo[] }> => api('/api/promos');
 export interface LoyaltyTier { name: string; level: number; qualification: number; checkpoint: number | null; multiplier: number }
 export interface LoyaltyProgram { earn: { spend: number; points: number }; welcomeBonus: number; completionBonus: number; expiry: string; tiers: LoyaltyTier[] }

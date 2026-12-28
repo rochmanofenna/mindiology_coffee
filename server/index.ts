@@ -17,6 +17,7 @@ import { accountsRouter, optionalUser, requireUser, savePushToken, recordOrder, 
 import { withTimedStatus } from './orderTiming';
 import { loopConfigured, loopCheck, loopPostCheck } from './loop';
 import { loyaltyRouter } from './loyalty';
+import { articlesRouter } from './articles';
 
 const app = express();
 
@@ -1118,6 +1119,7 @@ app.get('/delete-account', (_req, res) => {
 // Accounts: /auth/apple, /auth/google, /me, /me/orders, /me/push-token
 app.use(accountsRouter);
 app.use(loyaltyRouter);
+app.use(articlesRouter);
 
 // Convenience redirect if someone hits the root of the middleware domain.
 app.get('/', (_req, res) => res.redirect(302, '/privacy'));
