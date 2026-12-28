@@ -12,6 +12,7 @@ import * as Haptics from 'expo-haptics';
 import { Colors, Font, fmtPrice } from '@/constants/theme';
 import { useCart } from '@/context/CartContext';
 import { useAuth, isSocialLogin } from '@/context/AuthContext';
+import { pickFeatured } from '@/utils/featured';
 import { useBranch } from '@/context/BranchContext';
 import { isCashierOrder, useOrder, OrderStatus } from '@/context/OrderContext';
 import { STORES } from '@/constants/stores';
@@ -98,7 +99,7 @@ export default function HomeScreen() {
   const { t, lang } = useLang();
   const { activeOrders, orderHistory, fetchHistory } = useOrder();
   const { quickAdd } = useCart();
-  const { loading, error, allItems, branch, reload, currentBranchCode, isOpen, todayHours, opensLabel, orderMode, setOrderMode, supportedModes } = useBranch();
+  const { loading, error, allItems, menu, branch, reload, currentBranchCode, isOpen, todayHours, opensLabel, orderMode, setOrderMode, supportedModes } = useBranch();
   const switchOutlet = useSwitchOutlet();
   const { profile: loyalty } = useLoyalty();
 
@@ -140,10 +141,7 @@ export default function HomeScreen() {
     getPromos().then(r => setPromos(r.data || [])).catch(() => {});
   }, []);
 
-  // Chef picks, falling back to items that have photos
-  const available = allItems.filter(i => !i.soldOut);
-  const rawRecs = available.filter(i => i.rec);
-  const recs = rawRecs.length > 0 ? rawRecs.slice(0, 8) : available.filter(i => i.imageUrl).slice(0, 8);
+  const recs = useMemo(() => pickFeatured(menu), [menu]);
 
   // Most recent order that is still in progress
   const liveOrder = activeOrders.find(o => LIVE_STATUS[o.status]);
