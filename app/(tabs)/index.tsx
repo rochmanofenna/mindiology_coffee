@@ -490,6 +490,7 @@ export default function HomeScreen() {
         )}
 
         {/* ── Picked for you ── */}
+        {(loading || recs.length > 0) && (
         <View style={styles.section}>
           <View style={styles.sectionHead}>
             <View>
@@ -515,6 +516,7 @@ export default function HomeScreen() {
             </ScrollView>
           )}
         </View>
+        )}
 
         {/* ── Reservations (when enabled) ── */}
         {CONFIG.RESERVATIONS_ENABLED && (
