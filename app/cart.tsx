@@ -24,7 +24,7 @@ import { Colors, Font, Spacing, fmtPrice } from '@/constants/theme';
 import { CONFIG } from '@/constants/config';
 import { titleCase } from '@/utils/formatting';
 import type { PaymentMethod } from '@/constants/payments';
-import { useBranch } from '@/context/BranchContext';
+import { useBranch, type OrderMode } from '@/context/BranchContext';
 import { useCart, unitPrice, missingChoice, type CartItem } from '@/context/CartContext';
 import { useLang, type StringKey } from '@/i18n';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -162,17 +162,9 @@ function OrderConfirmation({
 // ---------------------------------------------------------------------------
 // Main Cart Screen
 // ---------------------------------------------------------------------------
-type OrderMode = 'dineIn' | 'takeAway' | 'delivery';
-
 // Table number is optional. ESB requires a tableName for dine-in orders,
 // so send this when the customer leaves it empty.
 const DEFAULT_TABLE_NAME = 'Dine In';
-
-const ORDER_MODES: { key: OrderMode; label: string; icon: string }[] = [
-  { key: 'dineIn', label: 'Dine In', icon: 'restaurant-outline' },
-  { key: 'takeAway', label: 'Take Away', icon: 'bag-handle-outline' },
-  { key: 'delivery', label: 'Delivery', icon: 'bicycle-outline' },
-];
 
 export default function CartScreen() {
   const insets = useSafeAreaInsets();
@@ -199,29 +191,7 @@ export default function CartScreen() {
   }, [refreshOpenStatus, refreshMenu]);
   const { addActiveOrder } = useOrder();
 
-  const [orderMode, setOrderMode] = useState<OrderMode>('takeAway');
-  // Filter the mode toggle to what ESB actually supports for this branch.
-  // KCG, for example, only returns ['takeAway'] — showing Dine In there
-  // would let the user build a cart just to hit an error at checkout.
-  // Delivery needs Google Places for address search. Without a key the
-  // autocomplete silently returns nothing and the user can't check out, so
-  // hide the mode entirely rather than show a dead end.
-  const supportedModes = useMemo(
-    () => ORDER_MODES.filter(m =>
-      !!branchData?.orderModes?.find(om => om.type === m.key)
-      && (m.key !== 'delivery' || !!CONFIG.GOOGLE_PLACES_API_KEY),
-    ),
-    [branchData?.orderModes],
-  );
-  // If the current mode isn't supported at the newly-loaded branch (e.g. user
-  // switched branches while keeping their selection), fall back to the first
-  // supported one. Skip until branchData has loaded — don't reset on empty.
-  useEffect(() => {
-    if (supportedModes.length === 0) return;
-    if (!supportedModes.find(m => m.key === orderMode)) {
-      setOrderMode(supportedModes[0].key);
-    }
-  }, [supportedModes, orderMode]);
+  const { orderMode, setOrderMode, supportedModes } = useBranch();
 
   const [loading, setLoading] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
@@ -591,10 +561,8 @@ export default function CartScreen() {
 
     if (!user) {
       checkoutLockRef.current = false;
-      Alert.alert(t('cart.signInRequired'), t('cart.signInToOrder'), [
-        { text: t('common.signIn'), onPress: () => router.push('/auth/welcome' as any) },
-        { text: t('common.cancel'), style: 'cancel' },
-      ]);
+      // The button already says "sign in to order"; they come straight back to this cart.
+      router.push({ pathname: '/auth/welcome', params: { from: 'cart' } } as any);
       return;
     }
 
@@ -614,7 +582,7 @@ export default function CartScreen() {
     if (!user.authkey && !isSocialLogin(user)) {
       checkoutLockRef.current = false;
       Alert.alert(t('cart.sessionExpired'), t('cart.signInAgain'), [
-        { text: t('common.signIn'), onPress: () => router.push('/auth/welcome' as any) },
+        { text: t('common.signIn'), onPress: () => router.push({ pathname: '/auth/welcome', params: { from: 'cart' } } as any) },
         { text: t('common.cancel'), style: 'cancel' },
       ]);
       return;
@@ -910,6 +878,11 @@ export default function CartScreen() {
       checkoutLockRef.current = false;
     }
   };
+
+  // Always the newest handleCheckout: the phone sheet finishes after the account changed,
+  // and the copy it was given still sees an account without a phone number.
+  const checkoutRef = useRef(handleCheckout);
+  checkoutRef.current = handleCheckout;
 
   const handleTrackOrder = () => {
     setConfirmed(false);
@@ -1398,7 +1371,7 @@ export default function CartScreen() {
             ]}
           >
             <Text style={styles.checkoutBtnText}>
-              {!branchOpen ? t('cart.branchClosed') : outletOffline ? t('cart.outletOfflineButton') : hasSoldOut ? t('cart.removeSoldOut') : hasMissingChoice ? t('cart.completeChoices') : loading ? t('cart.processing') : cooldownSeconds > 0 ? t('cart.waitSeconds', { n: cooldownSeconds }) : t('cart.orderNowPrice', { price: fmtPrice(total) })}
+              {!branchOpen ? t('cart.branchClosed') : outletOffline ? t('cart.outletOfflineButton') : hasSoldOut ? t('cart.removeSoldOut') : hasMissingChoice ? t('cart.completeChoices') : loading ? t('cart.processing') : cooldownSeconds > 0 ? t('cart.waitSeconds', { n: cooldownSeconds }) : t(user ? 'cart.orderNowPrice' : 'cart.signInOrderPrice', { price: fmtPrice(total) })}
             </Text>
           </LinearGradient>
         </TouchableOpacity>
@@ -1412,8 +1385,8 @@ export default function CartScreen() {
       onClose={() => setShowPhoneLinkSheet(false)}
       onLinked={() => {
         setShowPhoneLinkSheet(false);
-        // After linking, retry checkout
-        handleCheckout();
+        // Carry on with the order
+        checkoutRef.current();
       }}
       branchCode={currentBranchCode}
     />

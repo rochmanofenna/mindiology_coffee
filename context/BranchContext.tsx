@@ -1,5 +1,5 @@
 // context/BranchContext.tsx
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { tr, useLang } from '@/i18n';
 import {
@@ -10,7 +10,20 @@ import { type PaymentMethod, PAYMENT_METHODS } from '@/constants/payments';
 import { CONFIG } from '@/constants/config';
 import { cacheGet, cacheSet, cacheClear, MENU_TTL } from '@/utils/cache';
 
+export type OrderMode = 'dineIn' | 'takeAway' | 'delivery';
+
+export const ORDER_MODES: { key: OrderMode; label: string; icon: string }[] = [
+  { key: 'takeAway', label: 'Take Away', icon: 'bag-handle-outline' },
+  { key: 'dineIn', label: 'Dine In', icon: 'restaurant-outline' },
+  { key: 'delivery', label: 'Delivery', icon: 'bicycle-outline' },
+];
+
 interface BranchState {
+  /** Take Away / Dine In / Delivery, chosen on Home or in the cart. */
+  orderMode: OrderMode;
+  setOrderMode: (m: OrderMode) => void;
+  /** The order types this outlet can actually take. */
+  supportedModes: typeof ORDER_MODES;
   loading: boolean;
   error: string | null;
   branch: ESBBranchSettings | null;
@@ -157,6 +170,25 @@ export function BranchProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { load(); }, [branchCode, load]);
 
+  const [orderMode, setOrderMode] = useState<OrderMode>('takeAway');
+  // Only what ESB supports for this outlet (KCG, for example, has no Dine In: showing it
+  // would let the customer build a cart just to hit an error at checkout).
+  // Delivery needs Google Places for address search. Without a key the autocomplete
+  // returns nothing and nobody can check out, so it's hidden rather than a dead end.
+  const supportedModes = useMemo(
+    () => ORDER_MODES.filter(m =>
+      !!branch?.orderModes?.find(om => om.type === m.key)
+      && (m.key !== 'delivery' || !!CONFIG.GOOGLE_PLACES_API_KEY),
+    ),
+    [branch?.orderModes],
+  );
+  // The new outlet doesn't offer the current choice: fall back to the first it does.
+  // Skip until the settings have loaded — don't reset on empty.
+  useEffect(() => {
+    if (supportedModes.length === 0) return;
+    if (!supportedModes.find(m => m.key === orderMode)) setOrderMode(supportedModes[0].key);
+  }, [supportedModes, orderMode]);
+
   const taxRate = (branch?.taxValue ?? 10) / 100;
   const serviceRate = (branch?.additionalTaxValue ?? 0) / 100;
 
@@ -236,6 +268,7 @@ export function BranchProvider({ children }: { children: ReactNode }) {
   return (
     <BranchContext.Provider value={{
       loading, error, branch,
+      orderMode, setOrderMode, supportedModes,
       tabGroups, menu, allItems,
       taxRate, serviceRate,
       branchCode,

@@ -52,6 +52,7 @@ app.use('/api/order', (req, res, next) =>
 app.use('/api/membership/', limiter(60));
 app.use('/auth/', limiter(20));   // sign-in: token checks
 app.use('/me', limiter(120));
+app.use('/api/app-open', limiter(10));
 
 // ─── Security: Input validation helpers ───
 const PATTERNS = {
@@ -904,6 +905,10 @@ when you use our iOS and Android apps, published by PT Mindiology Boga Lestari, 
       to send order status updates, if you grant notification permission. We send news about
       promotions and rewards only if you turn on <em>Promotions &amp; offers</em> in the
       account menu. It is off by default and you can turn it off at any time.</li>
+  <li><strong>App use</strong> — For signed-in accounts, we save the days you opened the app
+      and any voucher or promo code used on an order, so we can see how the app is doing. If
+      you are not signed in, we only add one to a daily total that is not linked to you or
+      your phone.</li>
   <li><strong>Diagnostic data</strong> — Anonymised crash and performance data via
       Sentry to keep the app reliable. No personally identifiable information is sent
       by default.</li>
@@ -923,7 +928,7 @@ when you use our iOS and Android apps, published by PT Mindiology Boga Lestari, 
 order through our point-of-sale provider (ESB), (c) show your order history and, if you link
 it, your membership, points and rewards, (d) send you order status notifications if enabled,
 (e) send you promotions if you opt in, (f) offer birthday treats if you add your birthday, and
-(g) improve the reliability of the app.</p>
+(g) understand how the app is used and improve it.</p>
 
 <h2>4. Data retention</h2>
 <p>Your Mindiology account and the order history saved on it are kept until you delete

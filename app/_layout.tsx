@@ -20,6 +20,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import AnimatedSplash from '@/components/AnimatedSplash';
 import { registerForPushNotifications } from '@/utils/notifications';
 import { registerPushToken } from '@/services/api';
+import { reportAppOpen } from '@/utils/appOpen';
 import * as Notifications from 'expo-notifications';
 
 // ─── Sentry: error tracking + performance monitoring ───
@@ -42,14 +43,18 @@ if (SENTRY_DSN) {
 SplashScreen.preventAutoHideAsync();
 
 function AppNavigator() {
-  const { user, isLoading, isGuest, serverLinked } = useAuth();
+  const { user, isLoading, serverLinked } = useAuth();
   const router = useRouter();
 
+  // The app opens on Home for everyone. Sign-in is asked for at checkout (app/cart.tsx).
+
+  // Count this open once a day.
   useEffect(() => {
-    if (!isLoading && !user && !isGuest) {
-      router.replace('/auth/welcome');
-    }
-  }, [isLoading, user, isGuest]);
+    if (isLoading) return;
+    reportAppOpen(serverLinked);
+    const sub = AppState.addEventListener('change', s => { if (s === 'active') reportAppOpen(serverLinked); });
+    return () => sub.remove();
+  }, [isLoading, serverLinked]);
 
   // Register the push token with the signed-in server account (needs a session).
   useEffect(() => {

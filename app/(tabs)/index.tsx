@@ -5,7 +5,7 @@ import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, Image,
   Animated, RefreshControl, Modal, TextInput, Alert, Dimensions,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { CONFIG } from '@/constants/config';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -98,7 +98,7 @@ export default function HomeScreen() {
   const { t, lang } = useLang();
   const { activeOrders, orderHistory, fetchHistory } = useOrder();
   const { quickAdd } = useCart();
-  const { loading, error, allItems, branch, reload, currentBranchCode, isOpen, todayHours, opensLabel } = useBranch();
+  const { loading, error, allItems, branch, reload, currentBranchCode, isOpen, todayHours, opensLabel, orderMode, setOrderMode, supportedModes } = useBranch();
   const switchOutlet = useSwitchOutlet();
   const { profile: loyalty } = useLoyalty();
 
@@ -192,14 +192,20 @@ export default function HomeScreen() {
     setShowNamePrompt(false);
   };
 
-  // Optional birthday: ask once after Apple/Google sign-in (skipping stores null)
+  // Optional birthday: ask once, back on Home after a first order has gone through (skipping
+  // stores null). Only while Home is showing, so it never covers the payment screen.
+  const hasOrdered = [...activeOrders, ...orderHistory].some(o =>
+    o.status !== 'waiting_payment' && o.status !== 'cancelled'
+    && !(isCashierOrder(o) && o.status === 'received')); // cashier QR not scanned yet
   const askedBirthday = useRef(false);
-  useEffect(() => {
-    if (askedBirthday.current || !user || !isSocialLogin(user) || user.birthday !== undefined || needsName) return;
-    askedBirthday.current = true;
-    const id = setTimeout(() => router.push('/birthday' as any), 700);
+  useFocusEffect(useCallback(() => {
+    if (askedBirthday.current || !hasOrdered || !user || !isSocialLogin(user) || user.birthday !== undefined || needsName) return;
+    const id = setTimeout(() => {
+      askedBirthday.current = true;
+      router.push('/birthday' as any);
+    }, 700);
     return () => clearTimeout(id);
-  }, [user, needsName]);
+  }, [user, needsName, hasOrdered]));
 
   // Pull-to-refresh
   const [refreshing, setRefreshing] = useState(false);
@@ -342,16 +348,36 @@ export default function HomeScreen() {
         </Text>
       </View>
 
-      {memberCard}
+      {user ? memberCard : null}
 
       {/* ── Order ahead: where you're ordering from ── */}
       <View style={styles.branchCard}>
+        {supportedModes.length > 1 && (
+          <View style={styles.modeRow} accessibilityRole="radiogroup">
+            {supportedModes.map(m => {
+              const on = m.key === orderMode;
+              return (
+                <TouchableOpacity
+                  key={m.key}
+                  style={[styles.modeBtn, on && styles.modeBtnOn]}
+                  onPress={tap(() => setOrderMode(m.key))}
+                  activeOpacity={0.8}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                >
+                  <Ionicons name={m.icon as any} size={16} color={on ? Colors.greenDeep : Colors.textSoft} />
+                  <Text style={[styles.modeText, on && styles.modeTextOn]}>{m.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
         <TouchableOpacity style={styles.branchRow} onPress={tap(() => setShowBranchSheet(true))} activeOpacity={0.7}>
           <View style={styles.branchPin}>
             <Ionicons name="location-outline" size={18} color={Colors.green} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.branchLabel}>{t('home.pickupAt')}</Text>
+            <Text style={styles.branchLabel}>{t(orderMode === 'dineIn' ? 'home.dineInAt' : orderMode === 'delivery' ? 'home.deliverFrom' : 'home.pickupAt')}</Text>
             <Text style={styles.branchName}>{branchDisplayName}</Text>
             {!isOpen ? (
               <Text style={[styles.branchHours, { color: Colors.hibiscus }]}>{t('home.closed')}{opensLabel ? ` · ${opensLabel}` : ''}</Text>
@@ -366,6 +392,9 @@ export default function HomeScreen() {
           <Ionicons name="arrow-forward" size={18} color="#fff" />
         </TouchableOpacity>
       </View>
+
+      {/* Not signed in: ordering comes first, the sign-in card after it */}
+      {!user && <View style={{ marginTop: 14 }}>{memberCard}</View>}
 
       {/* ── Live order (only when there is one) ── */}
       {liveOrder && live && (
@@ -642,6 +671,14 @@ const styles = StyleSheet.create({
     marginHorizontal: 20, padding: 14, borderRadius: 18, backgroundColor: '#FFFFFF',
     borderWidth: 1, borderColor: Colors.border, gap: 14,
   },
+  modeRow: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 12, backgroundColor: Colors.greenMint },
+  modeBtn: {
+    flex: 1, height: 40, borderRadius: 9,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+  },
+  modeBtnOn: { backgroundColor: '#FFFFFF' },
+  modeText: { fontFamily: Font.medium, fontSize: 14, color: Colors.textSoft },
+  modeTextOn: { fontFamily: Font.semibold, color: Colors.greenDeep },
   branchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   branchPin: {
     width: 40, height: 40, borderRadius: 12, backgroundColor: Colors.greenMint,

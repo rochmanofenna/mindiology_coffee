@@ -57,6 +57,8 @@ interface AuthState {
   /** True when our server has an account session for this user (order history across devices). */
   serverLinked: boolean;
   isGuest: boolean;
+  /** Resolves when the server account from the latest sign-in is ready, or after `ms`. */
+  waitForServerLink: (ms: number) => Promise<void>;
   login: (phone: string, authkey: string, branch: string, verifiedName?: string) => Promise<void>;
   loginWithApple: () => Promise<void>;
   /** Android only. Rejects with code 'ERR_REQUEST_CANCELED' if the user backs out. */
@@ -154,7 +156,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    */
   const [serverMembership, setServerMembership] = useState<{ phone: string; memberCode: string } | null>(null);
   const [serverBirthday, setServerBirthday] = useState<{ day: number; month: number } | null>(null);
-  const linkServerAccount = useCallback(async (exchange: () => Promise<ServerAuthResponse>) => {
+  const linking = useRef<Promise<void>>(Promise.resolve());
+  const waitForServerLink = useCallback((ms: number) =>
+    Promise.race([linking.current, new Promise<void>(r => setTimeout(r, ms))]), []);
+  const linkServerAccount = useCallback((exchange: () => Promise<ServerAuthResponse>) => {
+    linking.current = exchangeSession(exchange);
+    return linking.current;
+  }, []);
+  const exchangeSession = async (exchange: () => Promise<ServerAuthResponse>) => {
     try {
       const r = await exchange();
       if (r?.sessionToken) {
@@ -171,7 +180,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         Sentry.captureException(err, { tags: { context: 'server_auth' } });
       }
     }
-  }, []);
+  };
   const [isGuest, setIsGuest] = useState(false);
 
   // ─── Restore persisted auth state on mount ───
@@ -670,7 +679,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider
       value={{
-        user, isLoading, isGuest, serverLinked,
+        user, isLoading, isGuest, serverLinked, waitForServerLink,
         login, loginWithApple, loginWithGoogle, linkESBAccount, applyMembership, setApplePhoneLocal,
         logout, setGuest: setGuestMode, updateName, setBirthday, deleteAccount,
       }}

@@ -72,6 +72,26 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_country text;
 
 -- 1.0.2: explicit opt-in to promotional notifications (App Store guideline 4.5.4)
 ALTER TABLE users ADD COLUMN IF NOT EXISTS promo_opt_in boolean NOT NULL DEFAULT false;
+
+-- Marketing numbers: which signed-in accounts opened the app, one row per account per day (WIB)
+CREATE TABLE IF NOT EXISTS app_opens (
+  user_id  uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day      date NOT NULL,
+  platform text,
+  PRIMARY KEY (user_id, day)
+);
+CREATE INDEX IF NOT EXISTS app_opens_day_idx ON app_opens (day);
+
+-- Opens without an account: a plain daily count, nothing that identifies a person or device
+CREATE TABLE IF NOT EXISTS guest_opens (
+  day   date PRIMARY KEY,
+  opens integer NOT NULL DEFAULT 0
+);
+
+-- Voucher, member benefit or promo code used on an order
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS voucher_kind text;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS voucher_code text;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS voucher_discount numeric;
 `;
 
 /** Create tables if they don't exist. Safe to run on every start. */

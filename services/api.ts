@@ -446,6 +446,9 @@ export const getUserAddresses = (userToken: string): Promise<UserAddress[] | { d
 export const registerPushToken = (token: string, platform: string) =>
   api('/me/push-token', { body: { token, platform } });
 
+/** Tell our server the app was opened (sent at most once a day, see utils/appOpen.ts). */
+export const postAppOpen = (platform: string) => api('/api/app-open', { body: { platform } });
+
 // ─── Server accounts ───
 export interface ServerUser {
   id: string; email: string | null; name: string | null; phone: string | null;

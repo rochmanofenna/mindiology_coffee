@@ -7,7 +7,7 @@ import {
   View, Text, TouchableOpacity, StyleSheet, Dimensions, Image,
   ActivityIndicator, Alert, Platform, ScrollView,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as WebBrowser from 'expo-web-browser';
 import { PRIVACY_POLICY_URL } from '@/constants/config';
@@ -27,7 +27,15 @@ const BTN_WIDTH = SCREEN_WIDTH - 48;
 export default function WelcomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { setGuest, loginWithApple, loginWithGoogle } = useAuth();
+  const { setGuest, loginWithApple, loginWithGoogle, waitForServerLink } = useAuth();
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const fromCart = from === 'cart' && router.canGoBack();
+  const done = async () => {
+    if (!fromCart) { router.replace('/'); return; }
+    // The order is saved to the account and may use its membership, so give the server a moment.
+    await waitForServerLink(5000);
+    router.back();
+  };
   const { t, lang, setLang } = useLang();
   const [loadingApple, setLoadingApple] = useState(false);
   const [appleAvailable, setAppleAvailable] = useState(false);
@@ -45,7 +53,7 @@ export default function WelcomeScreen() {
     setLoadingApple(true);
     try {
       await loginWithApple();
-      router.replace('/');
+      await done();
     } catch (err: any) {
       if (err?.code === 'ERR_REQUEST_UNKNOWN') {
         // iOS couldn't start Sign in with Apple (usually no Apple ID / iCloud on the device).
@@ -63,7 +71,7 @@ export default function WelcomeScreen() {
     setLoadingGoogle(true);
     try {
       await loginWithGoogle();
-      router.replace('/');
+      await done();
     } catch (err: any) {
       if (err?.code !== 'ERR_REQUEST_CANCELED') {
         Alert.alert(t('welcome.signInFailed'), t('welcome.signInFailedBodyGoogle'));
@@ -75,6 +83,7 @@ export default function WelcomeScreen() {
 
   const handleGuest = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    if (fromCart) { router.back(); return; }
     await setGuest();
     router.replace('/');
   };
@@ -135,7 +144,7 @@ export default function WelcomeScreen() {
         <View style={{ flex: 1, minHeight: 24 }} />
 
         {/* Account: Apple/Google sign-in creates the account on first use */}
-        <Text style={styles.authTitle}>{t('welcome.createOrSignIn')}</Text>
+        <Text style={styles.authTitle}>{t(fromCart ? 'welcome.signInToFinish' : 'welcome.createOrSignIn')}</Text>
 
         {/* Sign in with Apple — PRIMARY (Guideline 4.8) */}
         {appleAvailable && (
@@ -171,7 +180,7 @@ export default function WelcomeScreen() {
         <Text style={styles.newHere}>{t('welcome.newHere')}</Text>
 
         <TouchableOpacity style={styles.guestBtn} onPress={handleGuest} activeOpacity={0.7} disabled={busy}>
-          <Text style={styles.guestText}>{t('welcome.guest')}</Text>
+          <Text style={styles.guestText}>{t(fromCart ? 'welcome.backToCart' : 'welcome.guest')}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
