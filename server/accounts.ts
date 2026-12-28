@@ -197,6 +197,19 @@ async function upsertUser(provider: Provider, sub: string, email: string | null,
 }
 
 // ─── Orders ───
+/** The voucher, member benefit or promo code an order was placed with, if any. */
+export function voucherUsed(orderData: any): { kind: string | null; code: string | null; discount: number | null } {
+  const pick = (kind: string, code: unknown, discount?: unknown) => ({
+    kind, code: String(code).slice(0, 80), discount: Number(discount) > 0 ? Number(discount) : null,
+  });
+  const v = orderData?.memberVoucher;
+  if (v?.voucherCode) return pick('voucher', v.voucherCode, v.discount);
+  const b = orderData?.memberBenefit;
+  if (b?.benefitCode) return pick('benefit', b.benefitCode, b.discount);
+  if (orderData?.promotionCode) return pick('promo', orderData.promotionCode);
+  return { kind: null, code: null, discount: null };
+}
+
 /** Strip what we keep from ESB-bound order data and record the order for a signed-in user. */
 export async function recordOrder(
   userId: string | undefined,
@@ -217,13 +230,15 @@ export async function recordOrder(
       }))
     : [];
   const total = Number(orderData?.amount ?? clientSummary?.total) || null;
+  const used = voucherUsed(orderData);
   try {
     await pool!.query(
-      `INSERT INTO orders (esb_order_id, user_id, branch_code, mode, payment_method, total, items, queue_num)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `INSERT INTO orders (esb_order_id, user_id, branch_code, mode, payment_method, total, items, queue_num,
+                           voucher_kind, voucher_code, voucher_discount)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        ON CONFLICT (esb_order_id) DO NOTHING`,
       [orderId, userId, branch, orderData?.orderType ?? null, orderData?.paymentMethodID ?? (clientSummary?.paymentMethod ?? null),
-       total, JSON.stringify(items), d?.queueNum ?? null],
+       total, JSON.stringify(items), d?.queueNum ?? null, used.kind, used.code, used.discount],
     );
   } catch (err) {
     Sentry.captureException(err, { tags: { context: 'record_order' } });
@@ -346,6 +361,28 @@ accountsRouter.get('/me', requireUser, handle(async (req, res) => {
   const r = await pool!.query<UserRow>('SELECT * FROM users WHERE id = $1', [req.userId]);
   if (!r.rows[0]) { res.status(401).json({ error: true, code: 'UNAUTHORIZED', message: 'Account not found' }); return; }
   res.json({ user: publicUser(r.rows[0]) });
+}));
+
+// POST /api/app-open { platform } — sent once a day per phone. Signed in: one row per account
+// per day. Not signed in: adds one to that day's count, with nothing stored about the phone.
+accountsRouter.post('/api/app-open', optionalUser, handle(async (req, res) => {
+  if (!accountsEnabled()) { res.json({ ok: false }); return; }
+  if (req.userId) {
+    const platform = req.body?.platform === 'android' ? 'android' : req.body?.platform === 'ios' ? 'ios' : null;
+    // SELECT … FROM users: a session for a deleted account records nothing.
+    await pool!.query(
+      `INSERT INTO app_opens (user_id, day, platform)
+       SELECT id, (now() AT TIME ZONE 'Asia/Jakarta')::date, $2 FROM users WHERE id = $1
+       ON CONFLICT (user_id, day) DO NOTHING`,
+      [req.userId, platform],
+    );
+  } else {
+    await pool!.query(
+      `INSERT INTO guest_opens (day, opens) VALUES ((now() AT TIME ZONE 'Asia/Jakarta')::date, 1)
+       ON CONFLICT (day) DO UPDATE SET opens = guest_opens.opens + 1`,
+    );
+  }
+  res.json({ ok: true });
 }));
 
 // GET/PUT /me/promos { optIn }: promotional notifications are opt-in only (guideline 4.5.4).
