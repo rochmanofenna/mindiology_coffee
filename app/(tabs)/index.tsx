@@ -13,6 +13,7 @@ import * as Haptics from 'expo-haptics';
 import { Colors, Font, fmtPrice } from '@/constants/theme';
 import { useCart } from '@/context/CartContext';
 import { useAuth, isSocialLogin } from '@/context/AuthContext';
+import { StatusBarStrip } from '@/components/StatusBarStrip';
 import { pickFeatured } from '@/utils/featured';
 import { useBranch } from '@/context/BranchContext';
 import { isCashierOrder, useOrder, OrderStatus } from '@/context/OrderContext';
@@ -325,6 +326,7 @@ export default function HomeScreen() {
   ) : null;
 
   return (
+    <View style={styles.container}>
     <ScrollView
       style={styles.container}
       contentContainerStyle={{ paddingTop: insets.top + 10, paddingBottom: 120 }}
@@ -635,6 +637,8 @@ export default function HomeScreen() {
         </View>
       </Modal>
     </ScrollView>
+    <StatusBarStrip />
+    </View>
   );
 }
 

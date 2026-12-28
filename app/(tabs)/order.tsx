@@ -35,6 +35,7 @@ import { setPendingCashierQr } from '../payment-status';
 import { useAuth } from '@/context/AuthContext';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StatusBarStrip } from '@/components/StatusBarStrip';
 import { useLang, tr, type StringKey } from '@/i18n';
 import {
   titleCase,
@@ -659,6 +660,7 @@ export default function OrderScreen() {
   } = useOrder();
 
   const [refreshing, setRefreshing] = useState(false);
+  const [scrolled, setScrolled] = useState(false); // status bar strip; off at the top so the refresh spinner shows
 
   // Tick every second so the "last updated X ago" text stays fresh.
   const [, forceTick] = useState(0);
@@ -742,6 +744,8 @@ export default function OrderScreen() {
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        onScroll={e => setScrolled(e.nativeEvent.contentOffset.y > 4)}
+        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -872,6 +876,8 @@ export default function OrderScreen() {
 
         <View style={{ height: 140 }} />
       </ScrollView>
+
+      {scrolled && <StatusBarStrip color={Dark.bg} />}
 
       {/* Edge gradient — fades the dark canvas into the light tab bar cleanly */}
       <LinearGradient
